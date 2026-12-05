@@ -1,0 +1,13 @@
+[package]
+name = "cinem-mlv"
+version = "0.1.0"
+edition = "2021"
+description = "Export des fichiers MLV vers ProRes"
+license = "MIT"
+
+[[bin]]
+name = "cinem-mlv"
+path = "src/main.rs"
+
+[dependencies]
+cinem-mlv-core = { path = "../core" }

@@ -1,0 +1,5 @@
+target/
+*.mov
+*.MLV
+*.mlv
+.DS_Store

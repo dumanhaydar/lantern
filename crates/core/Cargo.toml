@@ -1,0 +1,10 @@
+[package]
+name = "cinem-mlv-core"
+version = "0.1.0"
+edition = "2021"
+description = "Lecture des fichiers MLV, traitement d'image et encodage ProRes, sans dépendance externe"
+license = "MIT"
+
+[lib]
+name = "cinem_mlv_core"
+crate-type = ["rlib", "staticlib"]
