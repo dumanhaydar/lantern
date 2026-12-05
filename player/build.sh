@@ -23,6 +23,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/player/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/player/icon/Lantern.icns" "$APP/Contents/Resources/Lantern.icns"
+cp "$ROOT/player/icon/LanternBadge.icns" "$APP/Contents/Resources/LanternBadge.icns"
 
 swiftc -O -swift-version 5 \
     -target "$ARCH-apple-macos12.0" \

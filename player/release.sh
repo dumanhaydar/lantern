@@ -55,6 +55,7 @@ echo "== assemblage de Lantern.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/player/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/player/icon/Lantern.icns" "$APP/Contents/Resources/Lantern.icns"
+cp "$ROOT/player/icon/LanternBadge.icns" "$APP/Contents/Resources/LanternBadge.icns"
 cp "$ROOT/target/$T/release/cinem-mlv" "$APP/Contents/MacOS/cinem-mlv"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
