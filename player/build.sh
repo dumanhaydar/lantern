@@ -33,6 +33,11 @@ swiftc -O -swift-version 5 \
 
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 
+# l'app vient d'être recréée : on la réannonce à macOS pour qu'il garde
+# l'association avec les fichiers .mlv
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$APP" || true
+
 echo
 echo "Construit : $APP"
 echo "Lancer    : open \"$APP\" --args /chemin/vers/fichier.MLV"
