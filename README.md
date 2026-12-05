@@ -1,6 +1,8 @@
 # cinem-mlv
 
-Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanhaydar/cinem) (and Magic Lantern): a command-line exporter to Apple ProRes and a lightweight macOS player, built on one Rust engine with no external dependency.
+Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanhaydar/cinem) (and Magic Lantern): **Lantern**, a lightweight macOS player that also exports to Apple ProRes, and a command-line exporter, built on one Rust engine with no external dependency.
+
+**Download Lantern** for Mac (Apple Silicon, macOS 12 or later) from the [releases page](https://github.com/dumanhaydar/cinem-mlv/releases). It is signed and notarized by Apple: open the disk image and drag Lantern to Applications.
 
 **Status: work in progress.**
 
@@ -13,7 +15,7 @@ Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanha
 | Removal of the sensor's focus pixels (EOS M) | done |
 | `cinem-mlv` command-line exporter | works on Linux; macOS and Windows builds not tested yet |
 | C interface of the engine (`include/cinem_mlv.h`) | done, checked from a C program |
-| macOS player (Swift) on the Rust engine | written, **not compiled or run yet** |
+| Lantern, the macOS player (Swift) on the Rust engine | done, checked on files from the camera: real-time playback at 23.976 fps in 2520 x 1080 |
 
 ## Export
 
@@ -40,9 +42,11 @@ cargo build --release
 ./target/release/cinem-mlv --help
 ```
 
-## macOS player
+## Lantern, the macOS player
 
-A small viewer in the spirit of Preview: open an MLV, press space. It needs Rust and the Xcode command line tools (`xcode-select --install`), not Xcode itself.
+A small viewer in the spirit of QuickTime Player: double-click an MLV, press space. The image fills the window and the controls float over it, fading out while playing. File > Export to ProRes 4444 (cmd-E) writes a .mov in Log or Rec.709, with a progress sheet that can be cancelled. Lantern registers itself for .mlv files.
+
+To build it yourself you need Rust and the Xcode command line tools (`xcode-select --install`), not Xcode itself.
 
 ```
 ./player/build.sh
@@ -56,7 +60,8 @@ cp -R player/build/Lantern.app /Applications/     # then "Open with" works from 
 | left, right | previous / next frame (with shift: 10 frames) |
 | L | Rec.709 / Log |
 | I | file information |
-| F | full screen |
+| F, double-click | full screen |
+| cmd-E | export to ProRes 4444 |
 
 While playing, frames are decoded ahead on several threads at half size. When stopped, the frame is redrawn at full size with the complete debayer. Files can also be dropped on the window.
 
@@ -65,7 +70,9 @@ While playing, frames are decoded ahead on several threads at half size. When st
 - `crates/core`: the engine (`cinem-mlv-core`), a Rust library with a C interface for the player.
 - `crates/cli`: the `cinem-mlv` command-line tool.
 - `include/cinem_mlv.h`: the C interface of the engine.
-- `player`: the macOS player (Swift, AppKit) and its build script.
+- `player`: Lantern, the macOS player (Swift, AppKit), its icon, and its build and release scripts.
+
+`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, in a disk image notarized by Apple.
 
 ## Checking the encoder
 
