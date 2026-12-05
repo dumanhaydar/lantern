@@ -1,4 +1,4 @@
-// cinem : lecteur MLV pour macOS. Licence GPL v2 ou ultérieure.
+// Lantern : lecteur MLV pour macOS. Licence GPL v2 ou ultérieure.
 import Cocoa
 
 let app = NSApplication.shared

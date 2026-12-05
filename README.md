@@ -46,8 +46,8 @@ A small viewer in the spirit of Preview: open an MLV, press space. It needs Rust
 
 ```
 ./player/build.sh
-open player/build/cinem.app --args /path/to/clip.MLV
-cp -R player/build/cinem.app /Applications/     # then "Open with" works from the Finder
+open player/build/Lantern.app --args /path/to/clip.MLV
+cp -R player/build/Lantern.app /Applications/     # then "Open with" works from the Finder
 ```
 
 | Key | Action |

@@ -3,3 +3,4 @@ target/
 *.MLV
 *.mlv
 .DS_Store
+/player/build/
