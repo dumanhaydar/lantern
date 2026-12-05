@@ -12,7 +12,8 @@ Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanha
 | Debayer and colour: Log by default, Rec.709 as an option | done |
 | Removal of the sensor's focus pixels (EOS M) | done |
 | `cinem-mlv` command-line exporter | works on Linux; macOS and Windows builds not tested yet |
-| macOS player (Swift) on the Rust engine | to do |
+| C interface of the engine (`include/cinem_mlv.h`) | done, checked from a C program |
+| macOS player (Swift) on the Rust engine | written, **not compiled or run yet** |
 
 ## Export
 
@@ -39,10 +40,32 @@ cargo build --release
 ./target/release/cinem-mlv --help
 ```
 
+## macOS player
+
+A small viewer in the spirit of Preview: open an MLV, press space. It needs Rust and the Xcode command line tools (`xcode-select --install`), not Xcode itself.
+
+```
+./player/build.sh
+open player/build/cinem.app --args /path/to/clip.MLV
+cp -R player/build/cinem.app /Applications/     # then "Open with" works from the Finder
+```
+
+| Key | Action |
+|---|---|
+| space | play / pause |
+| left, right | previous / next frame (with shift: 10 frames) |
+| L | Rec.709 / Log |
+| I | file information |
+| F | full screen |
+
+While playing, frames are decoded ahead on several threads at half size. When stopped, the frame is redrawn at full size with the complete debayer. Files can also be dropped on the window.
+
 ## Layout
 
 - `crates/core`: the engine (`cinem-mlv-core`), a Rust library with a C interface for the player.
 - `crates/cli`: the `cinem-mlv` command-line tool.
+- `include/cinem_mlv.h`: the C interface of the engine.
+- `player`: the macOS player (Swift, AppKit) and its build script.
 
 ## Checking the encoder
 

@@ -306,6 +306,88 @@ impl Developer {
         });
     }
 
+    /// Rendu rapide pour l'affichage : une image BGRA 8 bits à demi-taille, un
+    /// pixel par carré de quatre photosites (rouge, moyenne des deux verts, bleu).
+    /// `out` reçoit `(height / 2)` lignes de `stride` octets.
+    pub fn preview_half_bgra(&self, bayer: &[u16], out: &mut [u8], stride: usize) {
+        let (w, h) = (self.width, self.height);
+        let (ow, oh) = (w / 2, h / 2);
+        assert!(bayer.len() >= w * h && stride >= ow * 4 && out.len() >= stride * oh);
+        let inv_range = 1.0 / self.range;
+        let m = &self.matrix;
+        // position de chaque couleur dans le carré 2 x 2
+        let mut pos = [[0usize; 2]; 3];
+        let mut greens = 0;
+        for (k, &c) in self.cfa.iter().enumerate() {
+            match c {
+                0 => pos[0][0] = k,
+                2 => pos[2][0] = k,
+                _ => {
+                    pos[1][greens.min(1)] = k;
+                    greens += 1;
+                }
+            }
+        }
+        let off = |k: usize| (k / 2) * w + (k % 2);
+        let (o_r, o_g1, o_g2, o_b) = (off(pos[0][0]), off(pos[1][0]), off(pos[1][1]), off(pos[2][0]));
+        let (gr, gg, gb) = (self.gains[0] * inv_range, self.gains[1] * inv_range * 0.5, self.gains[2] * inv_range);
+        let black = self.black;
+
+        let nthreads = self.threads.min(oh).max(1);
+        let rows_per = (oh + nthreads - 1) / nthreads;
+        std::thread::scope(|scope| {
+            for (band, chunk) in out[..stride * oh].chunks_mut(rows_per * stride).enumerate() {
+                scope.spawn(move || {
+                    for (ry, line) in chunk.chunks_mut(stride).enumerate() {
+                        let y = band * rows_per + ry;
+                        let base = 2 * y * w;
+                        for x in 0..ow {
+                            let p = base + 2 * x;
+                            let r = ((bayer[p + o_r] as f32 - black) * gr).min(1.0);
+                            let g = ((bayer[p + o_g1] as f32 + bayer[p + o_g2] as f32 - 2.0 * black) * gg).min(1.0);
+                            let b = ((bayer[p + o_b] as f32 - black) * gb).min(1.0);
+                            let lr = self.curve.at(m[0][0] * r + m[0][1] * g + m[0][2] * b);
+                            let lg = self.curve.at(m[1][0] * r + m[1][1] * g + m[1][2] * b);
+                            let lb = self.curve.at(m[2][0] * r + m[2][1] * g + m[2][2] * b);
+                            let px = &mut line[x * 4..x * 4 + 4];
+                            px[0] = (lb * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                            px[1] = (lg * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                            px[2] = (lr * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                            px[3] = 255;
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /// Rendu pleine taille pour l'affichage : dématriçage complet, BGRA 8 bits.
+    /// `out` reçoit `height` lignes de `stride` octets.
+    pub fn render_bgra(&self, bayer: &[u16], out: &mut [u8], stride: usize) {
+        let (w, h) = (self.width, self.height);
+        assert!(stride >= w * 4 && out.len() >= stride * h);
+        let mut img = Developed::new(w, h);
+        self.develop(bayer, &mut img);
+        // retour de Y'CbCr 12 bits vers R'V'B' 8 bits
+        for y in 0..h {
+            let line = &mut out[y * stride..y * stride + w * 4];
+            for x in 0..w {
+                let k = y * w + x;
+                let yy = (img.y[k] as f32 - 256.0) / 3504.0;
+                let cb = (img.cb[k] as f32 - 2048.0) / 3584.0;
+                let cr = (img.cr[k] as f32 - 2048.0) / 3584.0;
+                let r = yy + 1.5748 * cr;
+                let b = yy + 1.8556 * cb;
+                let g = (yy - 0.2126 * r - 0.0722 * b) / 0.7152;
+                let px = &mut line[x * 4..x * 4 + 4];
+                px[0] = (b * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                px[1] = (g * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                px[2] = (r * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                px[3] = 255;
+            }
+        }
+    }
+
     fn develop_rows(&self, plane: &[f32], y0: usize, oy: &mut [u16], ocb: &mut [u16], ocr: &mut [u16]) {
         let w = self.width;
         let pw = w + 4;

@@ -266,51 +266,65 @@ impl MlvFile {
         self.frames.len()
     }
 
-    /// Lit l'image `index` (0 = première) et rend la mosaïque de Bayer,
-    /// `width * height` valeurs, ligne par ligne.
-    pub fn read_frame(&mut self, index: usize, out: &mut Vec<u16>) -> Result<(), MlvError> {
+    /// Lit les octets de l'image `index` tels qu'ils sont dans le fichier
+    /// (compressés ou non). Le décodage se fait ensuite avec [`decode_packed`],
+    /// sans toucher au fichier : plusieurs images peuvent être décodées en parallèle.
+    pub fn read_packed(&mut self, index: usize, buf: &mut Vec<u8>) -> Result<(), MlvError> {
         let fr = *self
             .frames
             .get(index)
             .ok_or_else(|| MlvError::Corrupt(format!("image {index} absente")))?;
-        self.buf.resize(fr.size, 0);
+        buf.resize(fr.size, 0);
         self.file.seek(SeekFrom::Start(fr.offset))?;
-        self.file.read_exact(&mut self.buf)?;
-
-        let n = self.raw.width * self.raw.height;
-        if self.compressed {
-            let img = lj92::decode(&self.buf)?;
-            if img.data.len() != n {
-                return Err(MlvError::Corrupt(format!(
-                    "image compressée de {} x {} x {}, attendu {} x {}",
-                    img.width, img.height, img.components, self.raw.width, self.raw.height
-                )));
-            }
-            *out = img.data;
-        } else {
-            // image brute : valeurs de `bits_per_pixel` bits, rangées à la suite,
-            // poids fort en premier dans des mots de 16 bits petit-boutistes
-            let bpp = self.raw.bits_per_pixel as usize;
-            if !(8..=16).contains(&bpp) || self.buf.len() * 8 < n * bpp {
-                return Err(MlvError::Corrupt("taille de l'image brute".into()));
-            }
-            out.clear();
-            out.reserve(n);
-            let mask = (1u32 << bpp) - 1;
-            let mut acc = 0u32;
-            let mut nbits = 0usize;
-            let mut p = 0usize;
-            while out.len() < n {
-                while nbits < bpp {
-                    let w = if p + 1 < self.buf.len() { u16::from_le_bytes([self.buf[p], self.buf[p + 1]]) } else { 0 };
-                    p += 2;
-                    acc = (acc << 16) | w as u32;
-                    nbits += 16;
-                }
-                nbits -= bpp;
-                out.push(((acc >> nbits) & mask) as u16);
-            }
-        }
+        self.file.read_exact(buf)?;
         Ok(())
     }
+
+    /// Lit l'image `index` (0 = première) et rend la mosaïque de Bayer,
+    /// `width * height` valeurs, ligne par ligne.
+    pub fn read_frame(&mut self, index: usize, out: &mut Vec<u16>) -> Result<(), MlvError> {
+        let mut buf = std::mem::take(&mut self.buf);
+        let r = self.read_packed(index, &mut buf).and_then(|_| decode_packed(&self.raw, self.compressed, &buf, out));
+        self.buf = buf;
+        r
+    }
+}
+
+/// Décode les octets d'une image en mosaïque de Bayer, `width * height` valeurs.
+pub fn decode_packed(raw: &RawInfo, compressed: bool, buf: &[u8], out: &mut Vec<u16>) -> Result<(), MlvError> {
+    let n = raw.width * raw.height;
+    if compressed {
+        let img = lj92::decode(buf)?;
+        if img.data.len() != n {
+            return Err(MlvError::Corrupt(format!(
+                "image compressée de {} x {} x {}, attendu {} x {}",
+                img.width, img.height, img.components, raw.width, raw.height
+            )));
+        }
+        *out = img.data;
+    } else {
+        // image brute : valeurs de `bits_per_pixel` bits, rangées à la suite,
+        // poids fort en premier dans des mots de 16 bits petit-boutistes
+        let bpp = raw.bits_per_pixel as usize;
+        if !(8..=16).contains(&bpp) || buf.len() * 8 < n * bpp {
+            return Err(MlvError::Corrupt("taille de l'image brute".into()));
+        }
+        out.clear();
+        out.reserve(n);
+        let mask = (1u32 << bpp) - 1;
+        let mut acc = 0u32;
+        let mut nbits = 0usize;
+        let mut p = 0usize;
+        while out.len() < n {
+            while nbits < bpp {
+                let w = if p + 1 < buf.len() { u16::from_le_bytes([buf[p], buf[p + 1]]) } else { 0 };
+                p += 2;
+                acc = (acc << 16) | w as u32;
+                nbits += 16;
+            }
+            nbits -= bpp;
+            out.push(((acc >> nbits) & mask) as u16);
+        }
+    }
+    Ok(())
 }
