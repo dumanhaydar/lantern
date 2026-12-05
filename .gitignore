@@ -4,3 +4,4 @@ target/
 *.mlv
 .DS_Store
 /player/build/
+/player/dist/
