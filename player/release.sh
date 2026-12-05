@@ -1,6 +1,7 @@
 #!/bin/bash
-# Fabrique la version publique de Lantern : app universelle (Apple Silicon et
-# Intel), signée Developer ID, dans une image disque notarisée par Apple.
+# Fabrique la version publique de Lantern : app pour Apple Silicon, signée
+# Developer ID, dans une image disque notarisée par Apple. Pas de version Intel :
+# macOS signale les apps qui contiennent du code Intel, dont il va cesser le support.
 #
 #   ./player/release.sh              construit, signe, notarise
 #   ./player/release.sh --no-notarize   construit et signe seulement (essai)
@@ -20,9 +21,8 @@ NOTARIZE=1
 [ "${1:-}" = "--no-notarize" ] && NOTARIZE=0
 
 [ "$(uname -s)" = "Darwin" ] || { echo "Ne se construit que sur macOS." >&2; exit 1; }
-for t in aarch64-apple-darwin x86_64-apple-darwin; do
-    rustup target list --installed | grep -qx "$t" || { echo "Cible Rust absente : rustup target add $t" >&2; exit 1; }
-done
+T=aarch64-apple-darwin
+rustup target list --installed | grep -qx "$T" || { echo "Cible Rust absente : rustup target add $T" >&2; exit 1; }
 
 SIGN_ID="${LANTERN_SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
 [ -n "$SIGN_ID" ] || { echo "Aucun certificat « Developer ID Application » dans le trousseau." >&2; exit 1; }
@@ -38,30 +38,24 @@ mkdir -p "$WORK"
 
 export MACOSX_DEPLOYMENT_TARGET=12.0
 
-echo "== moteur et outil d'export (Rust, deux architectures)"
-for t in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo build --release -p cinem-mlv-core -p cinem-mlv --target "$t"
-done
+echo "== moteur et outil d'export (Rust)"
+cargo build --release -p cinem-mlv-core -p cinem-mlv --target "$T"
 
-echo "== lecteur (Swift, deux architectures)"
-for arch in arm64 x86_64; do
-    t=$([ "$arch" = arm64 ] && echo aarch64-apple-darwin || echo x86_64-apple-darwin)
-    swiftc -O -swift-version 5 \
-        -target "$arch-apple-macos12.0" \
-        -import-objc-header "$ROOT/include/cinem_mlv.h" \
-        "$ROOT"/player/Sources/*.swift \
-        -L "$ROOT/target/$t/release" -lcinem_mlv_core \
-        -framework Cocoa -framework QuartzCore -liconv \
-        -o "$WORK/Lantern-$arch"
-done
+echo "== lecteur (Swift)"
+mkdir -p "$APP/Contents/MacOS"
+swiftc -O -swift-version 5 \
+    -target "arm64-apple-macos12.0" \
+    -import-objc-header "$ROOT/include/cinem_mlv.h" \
+    "$ROOT"/player/Sources/*.swift \
+    -L "$ROOT/target/$T/release" -lcinem_mlv_core \
+    -framework Cocoa -framework QuartzCore -liconv \
+    -o "$APP/Contents/MacOS/Lantern"
 
 echo "== assemblage de Lantern.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/player/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/player/icon/Lantern.icns" "$APP/Contents/Resources/Lantern.icns"
-lipo -create "$WORK/Lantern-arm64" "$WORK/Lantern-x86_64" -output "$APP/Contents/MacOS/Lantern"
-lipo -create "$ROOT/target/aarch64-apple-darwin/release/cinem-mlv" "$ROOT/target/x86_64-apple-darwin/release/cinem-mlv" \
-    -output "$APP/Contents/MacOS/cinem-mlv"
+cp "$ROOT/target/$T/release/cinem-mlv" "$APP/Contents/MacOS/cinem-mlv"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
 echo "== signature ($SIGN_ID)"
