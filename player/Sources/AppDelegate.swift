@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
     private var playerView: PlayerView!
     private var pending: [URL] = []
+    private var exporter: Exporter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
@@ -58,6 +59,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc func exportMovie(_ sender: Any?) {
+        guard exporter == nil, let url = playerView.currentURL else { return }
+        playerView.pause()
+        let e = Exporter(source: url, window: window)
+        exporter = e
+        e.start(look: playerView.currentLook) { [weak self] in
+            self?.exporter = nil
+        }
+    }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(exportMovie(_:)) {
+            return exporter == nil && playerView?.currentURL != nil
+        }
+        return true
+    }
+
     @objc func togglePlay(_ sender: Any?) { playerView.togglePlay() }
     @objc func toggleLook(_ sender: Any?) { playerView.toggleLook() }
     @objc func toggleInfo(_ sender: Any?) { playerView.toggleInfo() }
@@ -76,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let fileItem = NSMenuItem()
         let fileMenu = NSMenu(title: "Fichier")
         fileMenu.addItem(withTitle: "Ouvrir…", action: #selector(openDocument(_:)), keyEquivalent: "o")
+        fileMenu.addItem(withTitle: "Exporter en ProRes 4444…", action: #selector(exportMovie(_:)), keyEquivalent: "e")
+        fileMenu.addItem(NSMenuItem.separator())
         fileMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
         main.addItem(fileItem)

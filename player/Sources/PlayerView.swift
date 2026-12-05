@@ -304,6 +304,12 @@ final class PlayerView: NSView {
 
     // MARK: commandes
 
+    /// Le fichier affiché et son rendu, pour l'export.
+    var currentURL: URL? { clip?.url }
+    var currentLook: Int32 { look }
+
+    func pause() { stop() }
+
     func togglePlay() {
         if playing { stop() } else { play() }
     }

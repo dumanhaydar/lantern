@@ -15,7 +15,7 @@ export MACOSX_DEPLOYMENT_TARGET=12.0
 ARCH="$(uname -m)"
 
 echo "== moteur (Rust)"
-cargo build --release -p cinem-mlv-core
+cargo build --release -p cinem-mlv-core -p cinem-mlv
 
 echo "== lecteur (Swift)"
 APP="$ROOT/player/build/cinem.app"
@@ -30,6 +30,9 @@ swiftc -O -swift-version 5 \
     -L "$ROOT/target/release" -lcinem_mlv_core \
     -framework Cocoa -framework QuartzCore -liconv \
     -o "$APP/Contents/MacOS/cinem"
+
+# l'outil d'export, lancé par le lecteur dans un processus à part
+cp "$ROOT/target/release/cinem-mlv" "$APP/Contents/MacOS/cinem-mlv"
 
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 
