@@ -278,7 +278,7 @@ final class PlayerView: NSView {
             clockStart = now
             shown = -1
         }
-        if want > shown + 1 && cache[want] == nil {
+        if want > shown + 1 && (cache[shown + 1] == nil || cache[want] == nil) {
             // le décodage est en retard : on attend l'image suivante plutôt que d'en sauter
             want = shown + 1
             clockFrame = want
