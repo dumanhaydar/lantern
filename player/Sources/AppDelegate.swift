@@ -7,12 +7,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
-        let rect = NSRect(x: 0, y: 0, width: 1260, height: 540 + PlayerView.barHeight)
+        let rect = NSRect(x: 0, y: 0, width: 1260, height: 540)
         playerView = PlayerView(frame: rect)
         window = NSWindow(contentRect: rect,
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "cinem"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
         window.backgroundColor = .black
         window.contentView = playerView
         window.contentMinSize = NSSize(width: 480, height: 270)

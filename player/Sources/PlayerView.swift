@@ -6,9 +6,12 @@ import Cocoa
 /// fils. À l'arrêt, l'image affichée est refaite en pleine taille.
 /// Tout l'état est tenu sur le fil principal.
 final class PlayerView: NSView {
-    static let barHeight: CGFloat = 30
-
     private let imageView = NSView()
+    private let hud = NSVisualEffectView()
+    private let playButton = NSButton()
+    private var tracking: NSTrackingArea?
+    private var hideTimer: Timer?
+    private var controlsVisible = false
     private let slider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let timeLabel = NSTextField(labelWithString: "")
     private let infoLabel = NSTextField(wrappingLabelWithString: "")
@@ -57,17 +60,37 @@ final class PlayerView: NSView {
         imageView.wantsLayer = true
         addSubview(imageView)
 
+        // commandes flottantes, en bas, comme QuickTime
+        hud.material = .hudWindow
+        hud.blendingMode = .withinWindow
+        hud.state = .active
+        hud.wantsLayer = true
+        hud.layer?.cornerRadius = 12
+        hud.layer?.masksToBounds = true
+        addSubview(hud)
+
+        playButton.bezelStyle = .regularSquare
+        playButton.isBordered = false
+        playButton.imagePosition = .imageOnly
+        playButton.contentTintColor = .white
+        playButton.target = self
+        playButton.action = #selector(playButtonPressed(_:))
+        playButton.refusesFirstResponder = true
+        hud.addSubview(playButton)
+
         slider.target = self
         slider.action = #selector(sliderMoved(_:))
         slider.isContinuous = true
         slider.refusesFirstResponder = true
         slider.isEnabled = false
-        addSubview(slider)
+        slider.controlSize = .small
+        hud.addSubview(slider)
 
         timeLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         timeLabel.textColor = .white
         timeLabel.alignment = .right
-        addSubview(timeLabel)
+        timeLabel.lineBreakMode = .byClipping
+        hud.addSubview(timeLabel)
 
         infoLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         infoLabel.textColor = .white
@@ -80,21 +103,122 @@ final class PlayerView: NSView {
         hintLabel.alignment = .center
         addSubview(hintLabel)
 
+        updatePlayButton()
+        hud.isHidden = true
         registerForDraggedTypes([.fileURL])
     }
 
     override var acceptsFirstResponder: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { true }
 
     override func layout() {
         super.layout()
-        let bar = PlayerView.barHeight
-        let labelWidth: CGFloat = 300
-        imageView.frame = NSRect(x: 0, y: bar, width: bounds.width, height: max(0, bounds.height - bar))
-        slider.frame = NSRect(x: 10, y: 4, width: max(50, bounds.width - labelWidth - 30), height: bar - 8)
-        timeLabel.frame = NSRect(x: bounds.width - labelWidth - 10, y: 7, width: labelWidth, height: 16)
+        imageView.frame = bounds
+        let hudWidth = min(640, max(260, bounds.width - 40))
+        let hudHeight: CGFloat = 40
+        hud.frame = NSRect(x: (bounds.width - hudWidth) / 2, y: 16, width: hudWidth, height: hudHeight)
+        let labelWidth: CGFloat = 190
+        playButton.frame = NSRect(x: 10, y: 6, width: 28, height: 28)
+        slider.frame = NSRect(x: 44, y: 10, width: max(40, hudWidth - 44 - labelWidth - 18), height: 20)
+        timeLabel.frame = NSRect(x: hudWidth - labelWidth - 12, y: 12, width: labelWidth, height: 16)
         hintLabel.frame = NSRect(x: 0, y: bounds.midY - 10, width: bounds.width, height: 20)
         let size = infoLabel.sizeThatFits(NSSize(width: 420, height: 400))
-        infoLabel.frame = NSRect(x: 12, y: bounds.height - size.height - 12, width: size.width + 8, height: size.height)
+        // sous les boutons de la fenêtre
+        infoLabel.frame = NSRect(x: 12, y: bounds.height - size.height - 40, width: size.width + 8, height: size.height)
+    }
+
+    // MARK: commandes flottantes
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                               owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
+    }
+
+    override func mouseMoved(with event: NSEvent) { revealControls() }
+    override func mouseEntered(with event: NSEvent) { revealControls() }
+    override func mouseExited(with event: NSEvent) {
+        if playing { setControls(visible: false) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            window?.toggleFullScreen(nil)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+
+    /// Montre les commandes, puis les cache après un moment sans bouger la souris
+    /// pendant la lecture.
+    private func revealControls() {
+        setControls(visible: true)
+        scheduleHide()
+    }
+
+    private func scheduleHide() {
+        hideTimer?.invalidate()
+        hideTimer = nil
+        guard playing else { return }
+        hideTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: false) { [weak self] _ in
+            guard let self = self, self.playing else { return }
+            self.setControls(visible: false)
+        }
+    }
+
+    private func setControls(visible: Bool) {
+        let show = visible && clip != nil
+        guard show != controlsVisible else { return }
+        controlsVisible = show
+        if show { hud.isHidden = false }
+        let alpha: CGFloat = show ? 1 : 0
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = show ? 0.15 : 0.4
+            hud.animator().alphaValue = alpha
+            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                window?.standardWindowButton(kind)?.animator().alphaValue = alpha
+            }
+        }, completionHandler: { [weak self] in
+            guard let self = self, !self.controlsVisible else { return }
+            self.hud.isHidden = true
+        })
+        if !show, window?.styleMask.contains(.fullScreen) == true {
+            NSCursor.setHiddenUntilMouseMoves(true)
+        }
+    }
+
+    private func updatePlayButton() {
+        let name = playing ? "pause.fill" : "play.fill"
+        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+        playButton.image = NSImage(systemSymbolName: name, accessibilityDescription: playing ? "Pause" : "Lecture")?
+            .withSymbolConfiguration(config)
+    }
+
+    @objc private func playButtonPressed(_ sender: Any?) {
+        togglePlay()
+    }
+
+    /// Donne à la fenêtre les proportions de l'image, en tenant dans l'écran.
+    private func fitWindow(to clip: MlvClip) {
+        guard let window = window, !window.styleMask.contains(.fullScreen),
+              clip.info.width > 0, clip.info.height > 0 else { return }
+        let aspect = NSSize(width: CGFloat(clip.info.width), height: CGFloat(clip.info.height))
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        var width = min(max(window.frame.width, 640), screen.width * 0.9)
+        var height = width * aspect.height / aspect.width
+        if height > screen.height * 0.9 {
+            height = screen.height * 0.9
+            width = height * aspect.width / aspect.height
+        }
+        window.contentAspectRatio = aspect
+        var frame = window.frame
+        let center = NSPoint(x: frame.midX, y: frame.midY)
+        frame.size = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: height)).size
+        frame.origin = NSPoint(x: center.x - frame.width / 2, y: center.y - frame.height / 2)
+        window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: true, animate: false)
     }
 
     // MARK: ouverture
@@ -118,6 +242,8 @@ final class PlayerView: NSView {
             window?.title = url.lastPathComponent
             window?.representedURL = url
             updateInfo()
+            fitWindow(to: c)
+            revealControls()
             showStill(0)
         } catch let e as MlvClip.OpenError {
             alert("Impossible d'ouvrir \(url.lastPathComponent)", e.message)
@@ -248,6 +374,8 @@ final class PlayerView: NSView {
         clockFrame = current
         clockStart = CACurrentMediaTime()
         prefetch(from: current)
+        updatePlayButton()
+        scheduleHide()
         let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
             self?.tick()
         }
@@ -260,6 +388,9 @@ final class PlayerView: NSView {
         playing = false
         timer?.invalidate()
         timer = nil
+        updatePlayButton()
+        hideTimer?.invalidate()
+        setControls(visible: true)
         generation += 1
         cache.removeAll()
         inflight.removeAll()
