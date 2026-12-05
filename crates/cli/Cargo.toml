@@ -3,7 +3,7 @@ name = "cinem-mlv"
 version = "0.1.0"
 edition = "2021"
 description = "Export des fichiers MLV vers ProRes"
-license = "MIT"
+license = "GPL-2.0-or-later"
 
 [[bin]]
 name = "cinem-mlv"
