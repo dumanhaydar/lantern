@@ -32,6 +32,19 @@ void cinem_mlv_close(CinemMlv *h);
 int cinem_mlv_info(const CinemMlv *h, CinemMlvInfo *out);
 int cinem_mlv_set_look(CinemMlv *h, int look, float exposure);
 
+/* Son de la prise : PCM entier petit-boutiste, voies entrelacées. */
+typedef struct {
+    uint32_t channels;
+    uint32_t sample_rate;        /* échantillons par seconde */
+    uint32_t bits_per_sample;
+    uint64_t bytes;              /* taille totale du son */
+} CinemMlvAudio;
+
+/* Rend 0 et remplit out si la prise a du son, 1 si elle n'en a pas. */
+int cinem_mlv_audio_info(const CinemMlv *h, CinemMlvAudio *out);
+/* Copie tout le son dans out (au moins `bytes` octets). Rend 0 si tout va bien. */
+int cinem_mlv_audio_read(const CinemMlv *h, uint8_t *out, size_t len);
+
 /* Rend une image en BGRA 8 bits. half != 0 : demi-taille (width/2 x height/2), rapide.
  * Peut être appelée depuis plusieurs fils à la fois. Rend 0 si tout va bien. */
 int cinem_mlv_render(const CinemMlv *h, uint32_t frame, int half,

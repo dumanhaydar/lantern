@@ -30,7 +30,7 @@ swiftc -O -swift-version 5 \
     -import-objc-header "$ROOT/include/cinem_mlv.h" \
     "$ROOT"/player/Sources/*.swift \
     -L "$ROOT/target/release" -lcinem_mlv_core \
-    -framework Cocoa -framework QuartzCore -liconv \
+    -framework Cocoa -framework QuartzCore -framework AVFoundation -liconv \
     -o "$APP/Contents/MacOS/Lantern"
 
 # aperçu Quick Look (Space dans le Finder) et vignettes des fichiers .mlv

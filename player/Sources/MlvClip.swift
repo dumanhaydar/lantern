@@ -39,6 +39,29 @@ final class MlvClip {
         withUnsafeBytes(of: info.lens) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
     }
 
+    /// Son de la prise en fichier WAV, en mémoire ; nil si la prise n'en a pas.
+    func audioWAV() -> Data? {
+        var a = CinemMlvAudio()
+        guard cinem_mlv_audio_info(handle, &a) == 0, a.bytes > 0, a.bytes < UInt64(UInt32.max) - 44 else { return nil }
+        let n = Int(a.bytes)
+        var pcm = Data(count: n)
+        let rc: Int32 = pcm.withUnsafeMutableBytes { raw in
+            cinem_mlv_audio_read(handle, raw.bindMemory(to: UInt8.self).baseAddress, n)
+        }
+        guard rc == 0 else { return nil }
+        var wav = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { wav.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { wav.append(contentsOf: $0) } }
+        let align = a.channels * a.bits_per_sample / 8
+        wav.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + n))
+        wav.append(contentsOf: Array("WAVEfmt ".utf8)); u32(16)
+        u16(1); u16(UInt16(a.channels)); u32(a.sample_rate); u32(a.sample_rate * align)
+        u16(UInt16(align)); u16(UInt16(a.bits_per_sample))
+        wav.append(contentsOf: Array("data".utf8)); u32(UInt32(n))
+        wav.append(pcm)
+        return wav
+    }
+
     /// look : 0 = Log, 1 = Rec.709.
     func setLook(_ look: Int32, exposure: Float) {
         _ = cinem_mlv_set_look(handle, look, exposure)

@@ -231,3 +231,58 @@ pub unsafe extern "C" fn cinem_mlv_render(h: *const CinemMlv, frame: u32, half: 
         Err(_) => -4,
     }
 }
+
+/// Format du son, voir `cinem_mlv_audio_info`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CinemMlvAudio {
+    pub channels: u32,
+    pub sample_rate: u32,
+    pub bits_per_sample: u32,
+    pub bytes: u64,
+}
+
+/// Rend 0 et remplit `out` si la prise a du son, 1 sinon, un nombre négatif en cas d'erreur.
+///
+/// # Safety
+/// `h` et `out` doivent être valides.
+#[no_mangle]
+pub unsafe extern "C" fn cinem_mlv_audio_info(h: *const CinemMlv, out: *mut CinemMlvAudio) -> c_int {
+    if h.is_null() || out.is_null() {
+        return -1;
+    }
+    let Ok(f) = (*h).file.lock() else { return -1 };
+    match &f.audio {
+        Some(a) => {
+            *out = CinemMlvAudio {
+                channels: a.channels as u32,
+                sample_rate: a.sample_rate,
+                bits_per_sample: a.bits_per_sample as u32,
+                bytes: f.audio_len() as u64,
+            };
+            0
+        }
+        None => 1,
+    }
+}
+
+/// Copie tout le son de la prise dans `out`, qui doit pouvoir en contenir
+/// `bytes` octets (voir `cinem_mlv_audio_info`). Rend 0 si tout va bien.
+///
+/// # Safety
+/// `h` doit être valide et `out` pointer sur `len` octets.
+#[no_mangle]
+pub unsafe extern "C" fn cinem_mlv_audio_read(h: *const CinemMlv, out: *mut u8, len: usize) -> c_int {
+    if h.is_null() || out.is_null() {
+        return -1;
+    }
+    let Ok(mut f) = (*h).file.lock() else { return -1 };
+    match f.read_audio() {
+        Ok(pcm) if pcm.len() <= len => {
+            std::ptr::copy_nonoverlapping(pcm.as_ptr(), out, pcm.len());
+            0
+        }
+        Ok(_) => -2,
+        Err(_) => -3,
+    }
+}

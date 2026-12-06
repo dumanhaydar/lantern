@@ -1,3 +1,4 @@
+import AVFoundation
 import Cocoa
 
 /// La fenêtre du lecteur : l'image, une barre de défilement, le temps.
@@ -18,6 +19,7 @@ final class PlayerView: NSView {
     private let hintLabel = NSTextField(labelWithString: "Déposez un fichier MLV ici, ou Fichier > Ouvrir")
 
     private var clip: MlvClip?
+    private var sound: AVAudioPlayer?       // son de la prise, calé sur l'image affichée
     private var look: Int32 = 1          // 0 = Log, 1 = Rec.709
     private var generation = 0           // change à chaque fois que les images en attente ne valent plus rien
     private var current = 0              // image affichée
@@ -234,6 +236,8 @@ final class PlayerView: NSView {
             cache.removeAll()
             inflight.removeAll()
             clip = c
+            sound = c.audioWAV().flatMap { try? AVAudioPlayer(data: $0) }
+            sound?.prepareToPlay()
             current = 0
             hintLabel.isHidden = true
             slider.isEnabled = true
@@ -294,6 +298,9 @@ final class PlayerView: NSView {
             expo += ", \(i.kelvin) K"
         }
         lines.append(expo)
+        if let f = sound?.format {
+            lines.append("son : \(f.channelCount == 1 ? "mono" : "\(f.channelCount) voies"), \(Int(f.sampleRate)) Hz")
+        }
         let cam = clip.camera
         if !cam.isEmpty { lines.append(cam) }
         let lens = clip.lens
@@ -379,6 +386,7 @@ final class PlayerView: NSView {
         shown = current - 1
         clockFrame = current
         clockStart = CACurrentMediaTime()
+        startSound(at: current)
         prefetch(from: current)
         updatePlayButton()
         scheduleHide()
@@ -389,11 +397,19 @@ final class PlayerView: NSView {
         timer = t
     }
 
+    /// Lance le son à l'instant de l'image `frame`.
+    private func startSound(at frame: Int) {
+        guard let sound = sound, let clip = clip else { return }
+        sound.currentTime = Double(frame) / clip.fps
+        if !sound.isPlaying { sound.play() }
+    }
+
     private func stop() {
         guard playing else { return }
         playing = false
         timer?.invalidate()
         timer = nil
+        sound?.pause()
         updatePlayButton()
         hideTimer?.invalidate()
         setControls(visible: true)
@@ -414,12 +430,14 @@ final class PlayerView: NSView {
             clockFrame = 0
             clockStart = now
             shown = -1
+            startSound(at: 0)
         }
         if want > shown + 1 && (cache[shown + 1] == nil || cache[want] == nil) {
             // le décodage est en retard : on attend l'image suivante plutôt que d'en sauter
             want = shown + 1
             clockFrame = want
             clockStart = now
+            startSound(at: want)
         }
         if want != shown, let image = cache[want] {
             show(image)
