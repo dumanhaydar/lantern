@@ -7,7 +7,7 @@ cask "lantern" do
   desc "Player and ProRes exporter for MLV raw video (Magic Lantern, cinem)"
   homepage "https://github.com/dumanhaydar/lantern"
 
-  conflicts_with formula: "lantern-cli"
+  conflicts_with cask: "lantern-cli"
   depends_on arch: :arm64
   depends_on macos: :monterey
 

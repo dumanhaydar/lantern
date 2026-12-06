@@ -117,10 +117,10 @@ lipo -archs "$APP/Contents/MacOS/Lantern"
 echo "Prêt : $CLI"
 shasum -a 256 "$DMG" "$CLI"
 
-echo "== recettes Homebrew, dans ce dépôt (Casks/, Formula/), à committer avec la version"
+echo "== recettes Homebrew, dans ce dépôt (Casks/), à committer avec la version"
 URL="https://github.com/dumanhaydar/lantern/releases/download/v$VERSION"
 BREW="$ROOT"
-mkdir -p "$BREW/Casks" "$BREW/Formula"
+mkdir -p "$BREW/Casks"
 cat > "$BREW/Casks/lantern.rb" <<RUBY
 cask "lantern" do
   version "$VERSION"
@@ -131,7 +131,7 @@ cask "lantern" do
   desc "Player and ProRes exporter for MLV raw video (Magic Lantern, cinem)"
   homepage "https://github.com/dumanhaydar/lantern"
 
-  conflicts_with formula: "lantern-cli"
+  conflicts_with cask: "lantern-cli"
   depends_on arch: :arm64
   depends_on macos: :monterey
 
@@ -139,25 +139,21 @@ cask "lantern" do
   binary "#{appdir}/Lantern.app/Contents/Helpers/lantern"
 end
 RUBY
-cat > "$BREW/Formula/lantern-cli.rb" <<RUBY
-class LanternCli < Formula
-  desc "Export MLV raw video (Magic Lantern, cinem) to Apple ProRes 4444"
-  homepage "https://github.com/dumanhaydar/lantern"
-  url "$URL/lantern-cli-$VERSION-macos-arm64.zip"
+cat > "$BREW/Casks/lantern-cli.rb" <<RUBY
+cask "lantern-cli" do
   version "$VERSION"
   sha256 "$(shasum -a 256 "$CLI" | cut -d' ' -f1)"
-  license "GPL-2.0-or-later"
 
+  url "$URL/lantern-cli-#{version}-macos-arm64.zip"
+  name "lantern"
+  desc "Export MLV raw video (Magic Lantern, cinem) to Apple ProRes 4444"
+  homepage "https://github.com/dumanhaydar/lantern"
+
+  conflicts_with cask: "lantern"
   depends_on arch: :arm64
-  depends_on :macos
+  depends_on macos: :monterey
 
-  def install
-    bin.install "lantern"
-  end
-
-  test do
-    assert_match "ProRes", shell_output("#{bin}/lantern --help")
-  end
+  binary "lantern-cli-#{version}/lantern"
 end
 RUBY
 echo "Écrit : $BREW"

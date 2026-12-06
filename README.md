@@ -15,7 +15,7 @@ For Mac with Apple Silicon, macOS 12 or later. Everything is signed and notarize
   ```
   brew tap dumanhaydar/lantern https://github.com/dumanhaydar/lantern
   brew install --cask dumanhaydar/lantern/lantern     # the app, and the lantern command
-  brew install dumanhaydar/lantern/lantern-cli        # the command only
+  brew install --cask dumanhaydar/lantern/lantern-cli # the command only
   ```
 
 **Status: work in progress.**
@@ -90,7 +90,7 @@ While playing, frames are decoded ahead on several threads at half size. When st
 - `include/cinem_mlv.h`: the C interface of the engine.
 - `player`: Lantern, the macOS player (Swift, AppKit), its icon, and its build and release scripts.
 
-`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, notarized by Apple: the disk image, the command-line zip, and the Homebrew cask and formula pointing to them (`Casks/` and `Formula/` at the root of this repository, which is its own Homebrew tap).
+`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, notarized by Apple: the disk image, the command-line zip, and the Homebrew casks pointing to them (`Casks/` at the root of this repository, which is its own Homebrew tap).
 
 ## Checking the encoder
 
