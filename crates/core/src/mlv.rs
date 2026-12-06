@@ -90,6 +90,8 @@ pub struct WhiteBalance {
 #[derive(Clone, Copy, Debug)]
 struct FrameRef {
     number: u32,
+    /// Morceau qui contient l'image : 0 pour le `.MLV`, 1 pour le `.M00`…
+    file: usize,
     /// Position des données de l'image (après l'en-tête du bloc et son espace réservé).
     offset: u64,
     size: usize,
@@ -97,7 +99,10 @@ struct FrameRef {
 
 /// Un fichier MLV ouvert.
 pub struct MlvFile {
-    file: File,
+    /// Le `.MLV` puis ses suites `.M00`, `.M01`… d'une même prise.
+    files: Vec<File>,
+    /// Nombre de morceaux lus (1 si la prise tient dans un seul fichier).
+    pub chunks: usize,
     pub raw: RawInfo,
     pub wb: Option<WhiteBalance>,
     /// Images par seconde = `fps_num / fps_den`.
@@ -125,6 +130,27 @@ fn u64le(b: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(b[o..o + 8].try_into().unwrap())
 }
 
+/// Suites d'une prise trop longue pour un seul fichier (cartes en FAT32) :
+/// `A.MLV` continue dans `A.M00`, `A.M01`… On s'arrête au premier absent, et
+/// on écarte un fichier qui n'appartient pas à la même prise (autre `fileGuid`).
+fn chunk_files(path: &Path, guid: u64) -> Vec<File> {
+    let lower = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map_or(false, |e| !e.chars().any(|c| c.is_ascii_uppercase()));
+    let mut out = Vec::new();
+    for n in 0..100 {
+        let ext = if lower { format!("m{n:02}") } else { format!("M{n:02}") };
+        let Ok(mut f) = File::open(path.with_extension(ext)) else { break };
+        let mut head = [0u8; 24];
+        if f.read_exact(&mut head).is_err() || &head[0..4] != b"MLVI" || u64le(&head, 16) != guid {
+            break;
+        }
+        out.push(f);
+    }
+    out
+}
+
 /// Texte terminé par un zéro dans un champ de taille fixe.
 fn cstr(b: &[u8]) -> String {
     let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
@@ -133,14 +159,16 @@ fn cstr(b: &[u8]) -> String {
 
 impl MlvFile {
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, MlvError> {
-        let mut file = File::open(path)?;
-        let file_len = file.metadata()?.len();
-
-        let mut head = [0u8; 16];
-        file.read_exact(&mut head).map_err(|_| MlvError::NotMlv)?;
+        let path = path.as_ref();
+        let mut first = File::open(path)?;
+        let mut head = [0u8; 24];
+        first.read_exact(&mut head).map_err(|_| MlvError::NotMlv)?;
         if &head[0..4] != b"MLVI" {
             return Err(MlvError::NotMlv);
         }
+        let guid = u64le(&head, 16);
+        let mut files = vec![first];
+        files.extend(chunk_files(path, guid));
 
         let mut raw: Option<RawInfo> = None;
         let mut wb: Option<WhiteBalance> = None;
@@ -152,84 +180,88 @@ impl MlvFile {
         let mut shutter_us = 0u64;
         let mut frames: Vec<FrameRef> = Vec::new();
 
-        let mut off = 0u64;
-        let mut hdr = [0u8; 8];
-        while off + 8 <= file_len {
-            file.seek(SeekFrom::Start(off))?;
-            file.read_exact(&mut hdr)?;
-            let kind = [hdr[0], hdr[1], hdr[2], hdr[3]];
-            let size = u32le(&hdr, 4) as u64;
-            if size < 8 || off + size > file_len {
-                // fin de fichier tronquée (prise interrompue) : on garde ce qui précède
-                break;
-            }
-
-            match &kind {
-                b"VIDF" => {
-                    // en-tête de 32 octets, dont le numéro de l'image et l'espace réservé avant les données
-                    let mut b = [0u8; 24];
-                    file.read_exact(&mut b)?;
-                    let number = u32le(&b, 8);
-                    let space = u32le(&b, 20) as u64;
-                    if 32 + space <= size {
-                        frames.push(FrameRef {
-                            number,
-                            offset: off + 32 + space,
-                            size: (size - 32 - space) as usize,
-                        });
-                    }
+        for (index, file) in files.iter_mut().enumerate() {
+            let file_len = file.metadata()?.len();
+            let mut off = 0u64;
+            let mut hdr = [0u8; 8];
+            while off + 8 <= file_len {
+                file.seek(SeekFrom::Start(off))?;
+                file.read_exact(&mut hdr)?;
+                let kind = [hdr[0], hdr[1], hdr[2], hdr[3]];
+                let size = u32le(&hdr, 4) as u64;
+                if size < 8 || off + size > file_len {
+                    // fin de fichier tronquée (prise interrompue) : on garde ce qui précède
+                    break;
                 }
-                b"MLVI" | b"RAWI" | b"WBAL" | b"IDNT" | b"EXPO" | b"LENS" => {
-                    let mut b = vec![0u8; size as usize];
-                    file.seek(SeekFrom::Start(off))?;
-                    file.read_exact(&mut b)?;
-                    match &kind {
-                        b"MLVI" if b.len() >= 52 => {
-                            video_class = u16le(&b, 32);
-                            fps = (u32le(&b, 44), u32le(&b, 48));
-                        }
-                        b"RAWI" if b.len() >= 180 => {
-                            let ri = &b[20..];
-                            let cfa = u32le(ri, 76);
-                            let mut cm = [0f32; 9];
-                            for (k, v) in cm.iter_mut().enumerate() {
-                                let num = i32le(ri, 84 + 8 * k) as f32;
-                                let den = i32le(ri, 88 + 8 * k) as f32;
-                                *v = if den != 0.0 { num / den } else { 0.0 };
-                            }
-                            raw = Some(RawInfo {
-                                width: u16le(&b, 16) as usize,
-                                height: u16le(&b, 18) as usize,
-                                bits_per_pixel: u32le(ri, 24),
-                                black_level: u32le(ri, 28),
-                                white_level: u32le(ri, 32),
-                                cfa: [cfa as u8, (cfa >> 8) as u8, (cfa >> 16) as u8, (cfa >> 24) as u8],
-                                color_matrix: cm,
+
+                match &kind {
+                    b"VIDF" => {
+                        // en-tête de 32 octets, dont le numéro de l'image et l'espace réservé avant les données
+                        let mut b = [0u8; 24];
+                        file.read_exact(&mut b)?;
+                        let number = u32le(&b, 8);
+                        let space = u32le(&b, 20) as u64;
+                        if 32 + space <= size {
+                            frames.push(FrameRef {
+                                number,
+                                file: index,
+                                offset: off + 32 + space,
+                                size: (size - 32 - space) as usize,
                             });
                         }
-                        b"WBAL" if b.len() >= 36 => {
-                            // les trois valeurs sont des diviseurs sur une base de 1024
-                            let d = [u32le(&b, 24), u32le(&b, 28), u32le(&b, 32)];
-                            if d.iter().all(|&v| v > 0) {
-                                wb = Some(WhiteBalance {
-                                    mode: u32le(&b, 16),
-                                    kelvin: u32le(&b, 20),
-                                    gains: [1024.0 / d[0] as f32, 1024.0 / d[1] as f32, 1024.0 / d[2] as f32],
+                    }
+                    b"MLVI" | b"RAWI" | b"WBAL" | b"IDNT" | b"EXPO" | b"LENS" => {
+                        let mut b = vec![0u8; size as usize];
+                        file.seek(SeekFrom::Start(off))?;
+                        file.read_exact(&mut b)?;
+                        match &kind {
+                            b"MLVI" if b.len() >= 52 => {
+                                video_class = u16le(&b, 32);
+                                fps = (u32le(&b, 44), u32le(&b, 48));
+                            }
+                            b"RAWI" if b.len() >= 180 => {
+                                let ri = &b[20..];
+                                let cfa = u32le(ri, 76);
+                                let mut cm = [0f32; 9];
+                                for (k, v) in cm.iter_mut().enumerate() {
+                                    let num = i32le(ri, 84 + 8 * k) as f32;
+                                    let den = i32le(ri, 88 + 8 * k) as f32;
+                                    *v = if den != 0.0 { num / den } else { 0.0 };
+                                }
+                                raw = Some(RawInfo {
+                                    width: u16le(&b, 16) as usize,
+                                    height: u16le(&b, 18) as usize,
+                                    bits_per_pixel: u32le(ri, 24),
+                                    black_level: u32le(ri, 28),
+                                    white_level: u32le(ri, 32),
+                                    cfa: [cfa as u8, (cfa >> 8) as u8, (cfa >> 16) as u8, (cfa >> 24) as u8],
+                                    color_matrix: cm,
                                 });
                             }
+                            b"WBAL" if b.len() >= 36 => {
+                                // les trois valeurs sont des diviseurs sur une base de 1024
+                                let d = [u32le(&b, 24), u32le(&b, 28), u32le(&b, 32)];
+                                if d.iter().all(|&v| v > 0) {
+                                    wb = Some(WhiteBalance {
+                                        mode: u32le(&b, 16),
+                                        kelvin: u32le(&b, 20),
+                                        gains: [1024.0 / d[0] as f32, 1024.0 / d[1] as f32, 1024.0 / d[2] as f32],
+                                    });
+                                }
+                            }
+                            b"IDNT" if b.len() >= 48 => camera = cstr(&b[16..48]),
+                            b"EXPO" if b.len() >= 40 => {
+                                iso = u32le(&b, 20);
+                                shutter_us = u64le(&b, 32);
+                            }
+                            b"LENS" if b.len() >= 64 => lens = cstr(&b[32..64]),
+                            _ => {}
                         }
-                        b"IDNT" if b.len() >= 48 => camera = cstr(&b[16..48]),
-                        b"EXPO" if b.len() >= 40 => {
-                            iso = u32le(&b, 20);
-                            shutter_us = u64le(&b, 32);
-                        }
-                        b"LENS" if b.len() >= 64 => lens = cstr(&b[32..64]),
-                        _ => {}
                     }
+                    _ => {}
                 }
-                _ => {}
+                off += size;
             }
-            off += size;
         }
 
         let raw = raw.ok_or_else(|| MlvError::Corrupt("bloc RAWI absent".into()))?;
@@ -246,7 +278,8 @@ impl MlvFile {
         frames.dedup_by_key(|f| f.number);
 
         Ok(MlvFile {
-            file,
+            chunks: files.len(),
+            files,
             raw,
             wb,
             fps_num: fps.0,
@@ -275,8 +308,9 @@ impl MlvFile {
             .get(index)
             .ok_or_else(|| MlvError::Corrupt(format!("image {index} absente")))?;
         buf.resize(fr.size, 0);
-        self.file.seek(SeekFrom::Start(fr.offset))?;
-        self.file.read_exact(buf)?;
+        let file = &mut self.files[fr.file];
+        file.seek(SeekFrom::Start(fr.offset))?;
+        file.read_exact(buf)?;
         Ok(())
     }
 
@@ -327,4 +361,118 @@ pub fn decode_packed(raw: &RawInfo, compressed: bool, buf: &[u8], out: &mut Vec<
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    /// Bloc MLV : type, taille totale, horodatage, puis le contenu.
+    fn block(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(kind);
+        b.extend_from_slice(&((16 + body.len()) as u32).to_le_bytes());
+        b.extend_from_slice(&0u64.to_le_bytes());
+        b.extend_from_slice(body);
+        b
+    }
+
+    /// En-tête `MLVI` d'un morceau de fichier.
+    fn mlvi(guid: u64, file_num: u16) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(b"MLVI");
+        b.extend_from_slice(&52u32.to_le_bytes());
+        b.extend_from_slice(b"v2.0\0\0\0\0");
+        b.extend_from_slice(&guid.to_le_bytes());
+        b.extend_from_slice(&file_num.to_le_bytes());
+        b.extend_from_slice(&0u16.to_le_bytes()); // nombre de morceaux, souvent 0
+        b.extend_from_slice(&0u32.to_le_bytes()); // drapeaux
+        b.extend_from_slice(&1u16.to_le_bytes()); // vidéo brute
+        b.extend_from_slice(&0u16.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&24000u32.to_le_bytes());
+        b.extend_from_slice(&1001u32.to_le_bytes());
+        b
+    }
+
+    fn rawi() -> Vec<u8> {
+        let mut body = vec![0u8; 164];
+        body[0..2].copy_from_slice(&4u16.to_le_bytes()); // largeur
+        body[2..4].copy_from_slice(&2u16.to_le_bytes()); // hauteur
+        let ri = &mut body[4..];
+        ri[24..28].copy_from_slice(&14u32.to_le_bytes());
+        ri[28..32].copy_from_slice(&2048u32.to_le_bytes());
+        ri[32..36].copy_from_slice(&15000u32.to_le_bytes());
+        block(b"RAWI", &body)
+    }
+
+    /// Image `number` dont les données sont `n` octets valant `number`.
+    fn vidf(number: u32, n: usize) -> Vec<u8> {
+        let mut body = vec![0u8; 16];
+        body[0..4].copy_from_slice(&number.to_le_bytes());
+        body.extend(std::iter::repeat(number as u8).take(n));
+        block(b"VIDF", &body)
+    }
+
+    fn write(path: &Path, parts: &[Vec<u8>]) {
+        let mut f = File::create(path).unwrap();
+        for p in parts {
+            f.write_all(p).unwrap();
+        }
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("cinem-mlv-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn lit_les_morceaux_m00_m01_dans_l_ordre_des_images() {
+        let d = scratch("morceaux");
+        let guid = 0x1234_5678_9abc_def0;
+        write(
+            &d.join("A.MLV"),
+            &[mlvi(guid, 0), rawi(), vidf(0, 12), vidf(2, 12)],
+        );
+        write(&d.join("A.M00"), &[mlvi(guid, 1), vidf(1, 12), vidf(3, 12)]);
+        write(&d.join("A.M01"), &[mlvi(guid, 2), vidf(4, 12)]);
+        // morceau d'une autre prise, au même nom : ignoré
+        write(&d.join("A.M02"), &[mlvi(guid + 1, 3), vidf(5, 12)]);
+
+        let mut m = MlvFile::open(d.join("A.MLV")).unwrap();
+        assert_eq!(m.frame_count(), 5);
+        assert_eq!(m.chunks, 3);
+        let mut buf = Vec::new();
+        for i in 0..5 {
+            m.read_packed(i, &mut buf).unwrap();
+            assert_eq!(buf, vec![i as u8; 12], "image {i}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn un_fichier_seul_reste_un_seul_morceau() {
+        let d = scratch("seul");
+        write(
+            &d.join("B.mlv"),
+            &[mlvi(7, 0), rawi(), vidf(0, 12), vidf(1, 12)],
+        );
+        let m = MlvFile::open(d.join("B.mlv")).unwrap();
+        assert_eq!((m.frame_count(), m.chunks), (2, 1));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn extension_en_minuscules() {
+        let d = scratch("minuscules");
+        write(&d.join("C.mlv"), &[mlvi(9, 0), rawi(), vidf(0, 12)]);
+        write(&d.join("C.m00"), &[mlvi(9, 1), vidf(1, 12)]);
+        let m = MlvFile::open(d.join("C.mlv")).unwrap();
+        assert_eq!((m.frame_count(), m.chunks), (2, 2));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
