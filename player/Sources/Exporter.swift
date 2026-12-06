@@ -1,7 +1,7 @@
 import Cocoa
 import UniformTypeIdentifiers
 
-/// Export ProRes 4444 : lance l'outil cinem-mlv rangé dans l'app, dans un
+/// Export ProRes 4444 : lance l'outil lantern rangé dans l'app, dans un
 /// processus à part, et suit sa progression dans une feuille.
 final class Exporter: NSObject {
     private weak var window: NSWindow?
@@ -25,7 +25,7 @@ final class Exporter: NSObject {
     }
 
     static var tool: URL {
-        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/cinem-mlv")
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/lantern")
     }
 
     /// Demande où enregistrer, puis exporte. `look` : 0 = Log, 1 = Rec.709.
@@ -110,7 +110,7 @@ final class Exporter: NSObject {
         }
     }
 
-    /// Lit la sortie de cinem-mlv : « 12/124 images, 30.1 i/s » et « erreur : … ».
+    /// Lit la sortie de lantern : « 12/124 images, 30.1 i/s » et « erreur : … ».
     private func consume(_ text: String) {
         pendingText += text
         let parts = pendingText.components(separatedBy: CharacterSet(charactersIn: "\r\n"))
@@ -146,7 +146,7 @@ final class Exporter: NSObject {
         }
         if status != 0 {
             try? FileManager.default.removeItem(at: out)
-            alert("L'export a échoué", lastError.isEmpty ? "cinem-mlv s'est arrêté (code \(status))." : lastError)
+            alert("L'export a échoué", lastError.isEmpty ? "lantern s'est arrêté (code \(status))." : lastError)
             return
         }
         let a = NSAlert()

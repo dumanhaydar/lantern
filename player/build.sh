@@ -41,10 +41,11 @@ SIGN_ID="${LANTERN_SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 
 build_quicklook "$APP" "$ROOT/target/release" "$ARCH" "${SIGN_ID:--}"
 
 # l'outil d'export, lancé par le lecteur dans un processus à part
-cp "$ROOT/target/release/cinem-mlv" "$APP/Contents/MacOS/cinem-mlv"
+mkdir -p "$APP/Contents/Helpers"
+cp "$ROOT/target/release/lantern" "$APP/Contents/Helpers/lantern"
 
 if [ -n "$SIGN_ID" ]; then
-    codesign --force --options runtime --sign "$SIGN_ID" "$APP/Contents/MacOS/cinem-mlv"
+    codesign --force --options runtime --sign "$SIGN_ID" "$APP/Contents/Helpers/lantern"
     codesign --force --options runtime --sign "$SIGN_ID" "$APP"
 else
     codesign --force --sign - "$APP" >/dev/null 2>&1 || true

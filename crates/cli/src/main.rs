@@ -1,4 +1,4 @@
-//! cinem-mlv : export des fichiers MLV vers Apple ProRes 4444.
+//! lantern : export des fichiers MLV vers Apple ProRes 4444.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -13,12 +13,12 @@ use cinem_mlv_core::mov::{MovAudio, MovParams, MovWriter};
 use cinem_mlv_core::prores::{Frame444, ProresEncoder};
 
 const HELP: &str = "\
-cinem-mlv : export des fichiers MLV vers Apple ProRes 4444
+lantern : export des fichiers MLV vers Apple ProRes 4444
 
 Usage :
-  cinem-mlv export <fichier.MLV>... [options]
-  cinem-mlv info <fichier.MLV>...
-  cinem-mlv <fichier.MLV>...            (équivaut à export)
+  lantern export <fichier.MLV>... [options]
+  lantern info <fichier.MLV>...
+  lantern <fichier.MLV>...            (équivaut à export)
 
 Options de l'export :
   -o, --output <chemin>    fichier .mov de sortie, ou dossier s'il y a plusieurs

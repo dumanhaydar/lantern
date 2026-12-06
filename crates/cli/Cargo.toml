@@ -6,7 +6,7 @@ description = "Export des fichiers MLV vers ProRes"
 license = "GPL-2.0-or-later"
 
 [[bin]]
-name = "cinem-mlv"
+name = "lantern"
 path = "src/main.rs"
 
 [dependencies]
