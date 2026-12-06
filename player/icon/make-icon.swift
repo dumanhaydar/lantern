@@ -88,25 +88,31 @@ func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
     let center = CGPoint(x: 512, y: 514)
     let R: CGFloat = 82
     c.fillEllipse(in: CGRect(x: center.x - R, y: center.y - R, width: 2 * R, height: 2 * R))
-    let r: CGFloat = 30
+    // ouverture hexagonale, lamelles en courbes douces jusqu'au bord
+    let r: CGFloat = 34
     let hex = (0..<6).map { i -> CGPoint in
         let t = CGFloat(i) * .pi / 3 + .pi / 6
         return CGPoint(x: center.x + r * cos(t), y: center.y + r * sin(t))
     }
+    c.saveGState()
+    c.addEllipse(in: CGRect(x: center.x - R + 5, y: center.y - R + 5, width: 2 * R - 10, height: 2 * R - 10)); c.clip()
     c.setFillColor(light)
     c.addLines(between: hex); c.closePath(); c.fillPath()
-    c.setStrokeColor(light); c.setLineWidth(7); c.setLineCap(.butt)
+    c.setStrokeColor(light); c.setLineWidth(6); c.setLineCap(.round)
     for i in 0..<6 {
-        // chaque lamelle prolonge un côté de l'ouverture jusqu'au bord
         let p0 = hex[i], p1 = hex[(i + 1) % 6]
         let d = CGPoint(x: p1.x - p0.x, y: p1.y - p0.y)
         let n = hypot(d.x, d.y)
         let ux = d.x / n, uy = d.y / n
-        let along = sqrt(R * R - pow((p0.x - center.x) * uy - (p0.y - center.y) * ux, 2))
-            - ((p0.x - center.x) * ux + (p0.y - center.y) * uy)
-        c.move(to: p0); c.addLine(to: CGPoint(x: p0.x + ux * (along - 6), y: p0.y + uy * (along - 6)))
+        // le prolongement du côté, courbé vers l'extérieur, jusqu'au-delà du bord
+        let end = CGPoint(x: p0.x + ux * (R + 40), y: p0.y + uy * (R + 40))
+        let mid = CGPoint(x: (p0.x + end.x) / 2, y: (p0.y + end.y) / 2)
+        let bend: CGFloat = 0.16 * (R + 40)
+        let ctrl = CGPoint(x: mid.x + uy * bend, y: mid.y - ux * bend)
+        c.move(to: p0); c.addQuadCurve(to: end, control: ctrl)
     }
     c.strokePath()
+    c.restoreGState()
 
     // col, socle et pied
     c.setFillColor(ink)
