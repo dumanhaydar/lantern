@@ -9,7 +9,7 @@ use std::time::Instant;
 use cinem_mlv_core::develop::{DevelopParams, Developed, Developer, Look};
 use cinem_mlv_core::focus::FocusMap;
 use cinem_mlv_core::mlv::MlvFile;
-use cinem_mlv_core::mov::{MovParams, MovWriter};
+use cinem_mlv_core::mov::{MovAudio, MovParams, MovWriter};
 use cinem_mlv_core::prores::{Frame444, ProresEncoder};
 
 const HELP: &str = "\
@@ -256,6 +256,24 @@ fn export_one(input: &Path, o: &Options) -> Result<(), String> {
             let fps = done as f64 / start.elapsed().as_secs_f64();
             eprint!("\r  {done}/{count} images, {fps:.1} i/s   ");
             let _ = std::io::stderr().flush();
+        }
+    }
+    if let Some(a) = mlv.audio.clone() {
+        if a.bits_per_sample == 16 {
+            // le son des images exportées seulement, calé sur leur début
+            let pcm = mlv.read_audio().map_err(|e| format!("son : {e}"))?;
+            let at = |frame: usize| {
+                let sample = frame as u64 * mlv.fps_den as u64 * a.sample_rate as u64 / mlv.fps_num as u64;
+                ((sample * a.block_align as u64) as usize).min(pcm.len())
+            };
+            let part = &pcm[at(first)..at(last + 1)];
+            mov.write_audio(MovAudio { channels: a.channels, sample_rate: a.sample_rate }, part)
+                .map_err(|e| format!("écriture du son : {e}"))?;
+            if !o.quiet {
+                eprintln!("\n  son : {} voie(s), {} Hz", a.channels, a.sample_rate);
+            }
+        } else if !o.quiet {
+            eprintln!("\n  son en {} bits non pris en charge : export sans son", a.bits_per_sample);
         }
     }
     mov.finish().map_err(|e| format!("écriture : {e}"))?;

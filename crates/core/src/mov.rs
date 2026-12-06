@@ -1,4 +1,5 @@
-//! Écriture d'un fichier QuickTime (.mov) contenant une seule piste vidéo.
+//! Écriture d'un fichier QuickTime (.mov) : une piste vidéo, et une piste de
+//! son PCM 16 bits si la prise en a.
 //!
 //! Disposition : `ftyp`, puis `mdat` avec les images à la suite, puis `moov`
 //! avec la table des images, écrit à la fermeture. Les images sont écrites au
@@ -72,6 +73,12 @@ pub struct MovParams {
     pub color: ColorTags,
 }
 
+/// Son à joindre : PCM 16 bits petit-boutiste, voies entrelacées.
+pub struct MovAudio {
+    pub channels: u16,
+    pub sample_rate: u32,
+}
+
 /// Écrit un fichier .mov ProRes 4444, image par image.
 pub struct MovWriter<W: Write + Seek> {
     w: W,
@@ -80,6 +87,8 @@ pub struct MovWriter<W: Write + Seek> {
     pos: u64,
     sizes: Vec<u32>,
     offsets: Vec<u64>,
+    /// Son déjà écrit : format, position dans le fichier, nombre d'échantillons.
+    audio: Option<(MovAudio, u64, u32)>,
 }
 
 impl<W: Write + Seek> MovWriter<W> {
@@ -96,7 +105,7 @@ impl<W: Write + Seek> MovWriter<W> {
         w.write_all(b"mdat")?;
         w.write_all(&0u64.to_be_bytes())?;
 
-        Ok(MovWriter { w, p, mdat_pos, pos: mdat_pos + 16, sizes: Vec::new(), offsets: Vec::new() })
+        Ok(MovWriter { w, p, mdat_pos, pos: mdat_pos + 16, sizes: Vec::new(), offsets: Vec::new(), audio: None })
     }
 
     /// Ajoute une image déjà encodée.
@@ -105,6 +114,20 @@ impl<W: Write + Seek> MovWriter<W> {
         self.offsets.push(self.pos);
         self.sizes.push(data.len() as u32);
         self.pos += data.len() as u64;
+        Ok(())
+    }
+
+    /// Ajoute tout le son d'un bloc, après les images. Une seule fois.
+    pub fn write_audio(&mut self, a: MovAudio, pcm: &[u8]) -> io::Result<()> {
+        assert!(self.audio.is_none() && a.channels > 0 && a.sample_rate > 0);
+        let align = 2 * a.channels as usize;
+        let pcm = &pcm[..pcm.len() - pcm.len() % align];
+        if pcm.is_empty() {
+            return Ok(());
+        }
+        self.w.write_all(pcm)?;
+        self.audio = Some((a, self.pos, (pcm.len() / align) as u32));
+        self.pos += pcm.len() as u64;
         Ok(())
     }
 
@@ -173,20 +196,8 @@ impl<W: Write + Seek> MovWriter<W> {
         let mut vmhd = Atom::new(b"vmhd");
         vmhd.u32(1).u16(0).u16(0).u16(0).u16(0);
 
-        let mut dhlr = Atom::new(b"hdlr");
-        dhlr.u32(0).bytes(b"dhlr").bytes(b"alis").zeros(12);
-        let dname = b"DataHandler";
-        dhlr.u8(dname.len() as u8).bytes(dname);
-
-        let mut alis = Atom::new(b"alis");
-        alis.u32(1); // les données sont dans ce fichier
-        let mut dref = Atom::new(b"dref");
-        dref.u32(0).u32(1).child(alis);
-        let mut dinf = Atom::new(b"dinf");
-        dinf.child(dref);
-
         let mut minf = Atom::new(b"minf");
-        minf.child(vmhd).child(dhlr).child(dinf).child(stbl);
+        minf.child(vmhd).child(data_handler()).child(data_info()).child(stbl);
 
         let mut mdhd = Atom::new(b"mdhd");
         mdhd.u32(0).u32(0).u32(0).u32(timescale).u32(duration).u16(0).u16(0);
@@ -215,10 +226,13 @@ impl<W: Write + Seek> MovWriter<W> {
         mvhd.u32(0).u32(0).u32(0).u32(timescale).u32(duration);
         mvhd.u32(0x0001_0000).u16(0x0100).zeros(10);
         mvhd.identity_matrix();
-        mvhd.zeros(24).u32(2); // prochain numéro de piste
+        mvhd.zeros(24).u32(3); // prochain numéro de piste
 
         let mut moov = Atom::new(b"moov");
         moov.child(mvhd).child(trak);
+        if let Some((a, offset, samples)) = &self.audio {
+            moov.child(audio_track(a, *offset, *samples, timescale));
+        }
 
         self.w.write_all(&moov.finish())?;
 
@@ -230,4 +244,75 @@ impl<W: Write + Seek> MovWriter<W> {
         self.w.flush()?;
         Ok(self.w)
     }
+}
+
+fn data_handler() -> Atom {
+    let mut dhlr = Atom::new(b"hdlr");
+    dhlr.u32(0).bytes(b"dhlr").bytes(b"alis").zeros(12);
+    let dname = b"DataHandler";
+    dhlr.u8(dname.len() as u8).bytes(dname);
+    dhlr
+}
+
+fn data_info() -> Atom {
+    let mut alis = Atom::new(b"alis");
+    alis.u32(1); // les données sont dans ce fichier
+    let mut dref = Atom::new(b"dref");
+    dref.u32(0).u32(1).child(alis);
+    let mut dinf = Atom::new(b"dinf");
+    dinf.child(dref);
+    dinf
+}
+
+/// Piste de son : tous les échantillons en un seul bloc de données.
+/// `movie_timescale` : unité de temps du film, pour la durée de la piste.
+fn audio_track(a: &MovAudio, offset: u64, samples: u32, movie_timescale: u32) -> Atom {
+    let align = 2 * a.channels as u32;
+
+    let mut entry = Atom::new(b"sowt"); // PCM 16 bits petit-boutiste
+    entry.zeros(6).u16(1); // réservé, index de référence de données
+    entry.u16(0).u16(0).u32(0); // version 0, révision, fabricant
+    entry.u16(a.channels).u16(16);
+    entry.u16(0).u16(0); // compression, taille de paquet
+    entry.u32(a.sample_rate.min(0xFFFF) << 16); // cadence en virgule fixe 16.16
+
+    let mut stsd = Atom::new(b"stsd");
+    stsd.u32(0).u32(1).child(entry);
+    let mut stts = Atom::new(b"stts");
+    stts.u32(0).u32(1).u32(samples).u32(1);
+    let mut stsc = Atom::new(b"stsc");
+    stsc.u32(0).u32(1).u32(1).u32(samples).u32(1);
+    let mut stsz = Atom::new(b"stsz");
+    stsz.u32(0).u32(align).u32(samples);
+    let mut co64 = Atom::new(b"co64");
+    co64.u32(0).u32(1).u64(offset);
+    let mut stbl = Atom::new(b"stbl");
+    stbl.child(stsd).child(stts).child(stsc).child(stsz).child(co64);
+
+    let mut smhd = Atom::new(b"smhd");
+    smhd.u32(0).u16(0).u16(0); // balance centrée
+    let mut minf = Atom::new(b"minf");
+    minf.child(smhd).child(data_handler()).child(data_info()).child(stbl);
+
+    let mut mdhd = Atom::new(b"mdhd");
+    mdhd.u32(0).u32(0).u32(0).u32(a.sample_rate).u32(samples).u16(0x7FFF).u16(0);
+    let mut mhlr = Atom::new(b"hdlr");
+    mhlr.u32(0).bytes(b"mhlr").bytes(b"soun").zeros(12);
+    let sname = b"SoundHandler";
+    mhlr.u8(sname.len() as u8).bytes(sname);
+    let mut mdia = Atom::new(b"mdia");
+    mdia.child(mdhd).child(mhlr).child(minf);
+
+    let duration = (samples as u64 * movie_timescale as u64 / a.sample_rate as u64).min(u32::MAX as u64) as u32;
+    let mut tkhd = Atom::new(b"tkhd");
+    tkhd.u32(0x0000_000F);
+    tkhd.u32(0).u32(0).u32(2).u32(0).u32(duration);
+    tkhd.zeros(8).u16(0).u16(1); // couche, groupe de pistes de son
+    tkhd.u16(0x0100).u16(0); // volume plein
+    tkhd.identity_matrix();
+    tkhd.u32(0).u32(0);
+
+    let mut trak = Atom::new(b"trak");
+    trak.child(tkhd).child(mdia);
+    trak
 }

@@ -5,7 +5,8 @@
 //! - `MLVI` : en-tête du fichier (nombre d'images, cadence, type de vidéo) ;
 //! - `RAWI` : géométrie de l'image et niveaux du capteur ;
 //! - `WBAL`, `IDNT`, `EXPO`, `LENS`, `RTCI` : métadonnées de la prise ;
-//! - `VIDF` : une image, brute ou compressée sans perte.
+//! - `VIDF` : une image, brute ou compressée sans perte ;
+//! - `WAVI` et `AUDF` : format du son, puis le son en morceaux (PCM).
 //!
 //! À l'ouverture, le fichier est parcouru une fois pour repérer la position de
 //! chaque image. Les images sont ensuite lues à la demande.
@@ -77,6 +78,25 @@ pub struct RawInfo {
     pub color_matrix: [f32; 9],
 }
 
+/// Format du son (bloc `WAVI`) : PCM entier, petit-boutiste, voies entrelacées.
+#[derive(Clone, Debug)]
+pub struct AudioInfo {
+    pub channels: u16,
+    pub sample_rate: u32,
+    pub bits_per_sample: u16,
+    /// Octets par échantillon, toutes voies comprises.
+    pub block_align: u16,
+}
+
+/// Morceau de son : son numéro d'ordre et sa place dans un fichier.
+#[derive(Clone, Copy, Debug)]
+struct AudioRef {
+    number: u32,
+    file: usize,
+    offset: u64,
+    size: usize,
+}
+
 /// Balance des blancs réglée sur le boîtier (bloc `WBAL`).
 #[derive(Clone, Debug)]
 pub struct WhiteBalance {
@@ -113,6 +133,9 @@ pub struct MlvFile {
     pub shutter_us: u64,
     pub lens: String,
     pub compressed: bool,
+    /// Son de la prise, s'il y en a.
+    pub audio: Option<AudioInfo>,
+    audio_chunks: Vec<AudioRef>,
     frames: Vec<FrameRef>,
     buf: Vec<u8>,
 }
@@ -179,6 +202,8 @@ impl MlvFile {
         let mut iso = 0u32;
         let mut shutter_us = 0u64;
         let mut frames: Vec<FrameRef> = Vec::new();
+        let mut audio: Option<AudioInfo> = None;
+        let mut audio_chunks: Vec<AudioRef> = Vec::new();
 
         for (index, file) in files.iter_mut().enumerate() {
             let file_len = file.metadata()?.len();
@@ -210,7 +235,22 @@ impl MlvFile {
                             });
                         }
                     }
-                    b"MLVI" | b"RAWI" | b"WBAL" | b"IDNT" | b"EXPO" | b"LENS" => {
+                    b"AUDF" => {
+                        // en-tête de 24 octets : numéro du morceau, espace réservé avant les données
+                        let mut b = [0u8; 16];
+                        file.read_exact(&mut b)?;
+                        let number = u32le(&b, 8);
+                        let space = u32le(&b, 12) as u64;
+                        if 24 + space <= size {
+                            audio_chunks.push(AudioRef {
+                                number,
+                                file: index,
+                                offset: off + 24 + space,
+                                size: (size - 24 - space) as usize,
+                            });
+                        }
+                    }
+                    b"MLVI" | b"RAWI" | b"WBAL" | b"IDNT" | b"EXPO" | b"LENS" | b"WAVI" => {
                         let mut b = vec![0u8; size as usize];
                         file.seek(SeekFrom::Start(off))?;
                         file.read_exact(&mut b)?;
@@ -255,6 +295,18 @@ impl MlvFile {
                                 shutter_us = u64le(&b, 32);
                             }
                             b"LENS" if b.len() >= 64 => lens = cstr(&b[32..64]),
+                            b"WAVI" if b.len() >= 32 => {
+                                // seul le PCM entier (format 1) est connu
+                                let (format, channels, bits) = (u16le(&b, 16), u16le(&b, 18), u16le(&b, 30));
+                                if format == 1 && channels > 0 && bits > 0 && bits % 8 == 0 {
+                                    audio = Some(AudioInfo {
+                                        channels,
+                                        sample_rate: u32le(&b, 20),
+                                        bits_per_sample: bits,
+                                        block_align: channels * bits / 8,
+                                    });
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -276,6 +328,14 @@ impl MlvFile {
         }
         frames.sort_by_key(|f| f.number);
         frames.dedup_by_key(|f| f.number);
+        audio_chunks.sort_by_key(|a| a.number);
+        audio_chunks.dedup_by_key(|a| a.number);
+        if audio.as_ref().map_or(true, |a| a.sample_rate == 0) {
+            audio = None;
+        }
+        if audio.is_none() {
+            audio_chunks.clear();
+        }
 
         Ok(MlvFile {
             chunks: files.len(),
@@ -289,9 +349,33 @@ impl MlvFile {
             shutter_us,
             lens,
             compressed: video_class & VIDEO_CLASS_LJ92 != 0,
+            audio,
+            audio_chunks,
             frames,
             buf: Vec::new(),
         })
+    }
+
+    /// Taille du son en octets, coupée à un échantillon entier.
+    pub fn audio_len(&self) -> usize {
+        let total: usize = self.audio_chunks.iter().map(|a| a.size).sum();
+        let align = self.audio.as_ref().map_or(1, |a| a.block_align.max(1) as usize);
+        total - total % align
+    }
+
+    /// Lit tout le son de la prise, morceaux mis bout à bout dans l'ordre :
+    /// PCM entrelacé, petit-boutiste, au format de [`AudioInfo`]. Vide sans son.
+    pub fn read_audio(&mut self) -> Result<Vec<u8>, MlvError> {
+        let mut out = Vec::with_capacity(self.audio_len());
+        for a in &self.audio_chunks {
+            let file = &mut self.files[a.file];
+            file.seek(SeekFrom::Start(a.offset))?;
+            let start = out.len();
+            out.resize(start + a.size, 0);
+            file.read_exact(&mut out[start..])?;
+        }
+        out.truncate(self.audio_len());
+        Ok(out)
     }
 
     /// Nombre d'images lisibles.
@@ -454,6 +538,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    fn wavi() -> Vec<u8> {
+        let mut body = vec![0u8; 16];
+        body[0..2].copy_from_slice(&1u16.to_le_bytes());
+        body[2..4].copy_from_slice(&2u16.to_le_bytes());
+        body[4..8].copy_from_slice(&48000u32.to_le_bytes());
+        body[8..12].copy_from_slice(&192000u32.to_le_bytes());
+        body[12..14].copy_from_slice(&4u16.to_le_bytes());
+        body[14..16].copy_from_slice(&16u16.to_le_bytes());
+        block(b"WAVI", &body)
+    }
+
+    /// Morceau de son `number` : `n` octets valant `number`, après 4 octets réservés.
+    fn audf(number: u32, n: usize) -> Vec<u8> {
+        let mut body = vec![0u8; 8];
+        body[0..4].copy_from_slice(&number.to_le_bytes());
+        body[4..8].copy_from_slice(&4u32.to_le_bytes());
+        body.extend([0xEE; 4]);
+        body.extend(std::iter::repeat(number as u8 + 1).take(n));
+        block(b"AUDF", &body)
+    }
+
+    #[test]
+    fn son_remis_dans_l_ordre_a_travers_les_morceaux() {
+        let d = scratch("son");
+        write(&d.join("D.MLV"), &[mlvi(5, 0), rawi(), wavi(), audf(0, 8), vidf(0, 12), audf(2, 8)]);
+        write(&d.join("D.M00"), &[mlvi(5, 1), audf(1, 8), vidf(1, 12), audf(3, 6)]);
+        let mut m = MlvFile::open(d.join("D.MLV")).unwrap();
+        let a = m.audio.clone().unwrap();
+        assert_eq!((a.channels, a.sample_rate, a.bits_per_sample, a.block_align), (2, 48000, 16, 4));
+        // 8 + 8 + 8 + 6 = 30 octets, coupés à 28 (échantillons de 4 octets)
+        assert_eq!(m.audio_len(), 28);
+        let mut want = vec![1u8; 8];
+        want.extend([2u8; 8]);
+        want.extend([3u8; 8]);
+        want.extend([4u8; 4]);
+        assert_eq!(m.read_audio().unwrap(), want);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn un_fichier_seul_reste_un_seul_morceau() {
         let d = scratch("seul");
@@ -463,6 +586,7 @@ mod tests {
         );
         let m = MlvFile::open(d.join("B.mlv")).unwrap();
         assert_eq!((m.frame_count(), m.chunks), (2, 1));
+        assert!(m.audio.is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 
