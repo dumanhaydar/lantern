@@ -2,7 +2,7 @@
 // LanternBadge.icns : la lanterne seule, sans fond, que macOS pose sur
 // l'icône des fichiers .mlv (UTTypeIcons dans Info.plist).
 //   swift player/icon/make-icon.swift
-// Une lanterne dont la vitre est une image de film, sur fond nuit.
+// Une lanterne anthracite, un diaphragme d'objectif dans sa vitre, sur fond orange.
 import AppKit
 
 func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
@@ -13,82 +13,108 @@ func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
     c.scaleBy(x: k, y: k)
 
     if badge {
-        // la lanterne occupe x 392..632, y 238..822 : on la centre et l'agrandit
-        let f: CGFloat = 1024 / 640
-        c.translateBy(x: 512, y: 512); c.scaleBy(x: f, y: f); c.translateBy(x: -512, y: -530)
+        // la lanterne occupe x 325..699, y 206..833 : on la centre et l'agrandit
+        let f: CGFloat = 1024 / 700
+        c.translateBy(x: 512, y: 512); c.scaleBy(x: f, y: f); c.translateBy(x: -512, y: -520)
     }
     let rgb = CGColorSpaceCreateDeviceRGB()
+    // gris anthracite des pièces de la lanterne, et la lumière de la vitre
+    let ink = NSColor(red: 0.20, green: 0.19, blue: 0.18, alpha: 1).cgColor
+    let light = NSColor(red: 1.0, green: 0.93, blue: 0.76, alpha: 1).cgColor
+    let orange = NSColor(red: 0.98, green: 0.55, blue: 0.13, alpha: 1).cgColor
+
     if !badge {
-    // fond : carré arrondi macOS, dégradé nuit
-    let inset: CGFloat = 100
-    let box = CGRect(x: inset, y: inset, width: 1024 - 2 * inset, height: 1024 - 2 * inset)
-    let shape = CGPath(roundedRect: box, cornerWidth: 185, cornerHeight: 185, transform: nil)
-    c.saveGState()
-    c.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: NSColor.black.withAlphaComponent(0.45).cgColor)
-    c.addPath(shape); c.setFillColor(NSColor.black.cgColor); c.fillPath()
-    c.restoreGState()
-    c.saveGState()
-    c.addPath(shape); c.clip()
-    let night = CGGradient(colorsSpace: rgb, colors: [
-        NSColor(red: 0.13, green: 0.12, blue: 0.16, alpha: 1).cgColor,
-        NSColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1).cgColor] as CFArray, locations: [0, 1])!
-    c.drawLinearGradient(night, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
-    // halo chaud autour de la flamme
-    let glow = CGGradient(colorsSpace: rgb, colors: [
-        NSColor(red: 1.0, green: 0.62, blue: 0.18, alpha: 0.55).cgColor,
-        NSColor(red: 1.0, green: 0.45, blue: 0.10, alpha: 0.0).cgColor] as CFArray, locations: [0, 1])!
-    c.drawRadialGradient(glow, startCenter: CGPoint(x: 512, y: 470), startRadius: 0,
-                         endCenter: CGPoint(x: 512, y: 470), endRadius: 420, options: [])
-    c.restoreGState()
+        // fond : carré arrondi macOS, orange, avec un léger grain de papier
+        let inset: CGFloat = 100
+        let box = CGRect(x: inset, y: inset, width: 1024 - 2 * inset, height: 1024 - 2 * inset)
+        let shape = CGPath(roundedRect: box, cornerWidth: 185, cornerHeight: 185, transform: nil)
+        c.saveGState()
+        c.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: NSColor.black.withAlphaComponent(0.35).cgColor)
+        c.addPath(shape); c.setFillColor(orange); c.fillPath()
+        c.restoreGState()
+        c.saveGState()
+        c.addPath(shape); c.clip()
+        let warm = CGGradient(colorsSpace: rgb, colors: [
+            NSColor(red: 1.0, green: 0.66, blue: 0.22, alpha: 1).cgColor,
+            NSColor(red: 0.93, green: 0.42, blue: 0.08, alpha: 1).cgColor] as CFArray, locations: [0, 1])!
+        c.drawLinearGradient(warm, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
+        var seed: UInt64 = 7
+        func rnd() -> CGFloat {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat(seed >> 33) / CGFloat(1 << 31)
+        }
+        for _ in 0..<2500 {
+            let dark = rnd() < 0.5
+            c.setFillColor((dark ? NSColor.black : NSColor.white).withAlphaComponent(0.05 + 0.05 * rnd()).cgColor)
+            let r = 1.5 + 3 * rnd()
+            c.fillEllipse(in: CGRect(x: 100 + 824 * rnd(), y: 100 + 824 * rnd(), width: r, height: r))
+        }
+        c.restoreGState()
     }
 
-    // sur la page blanche d'un fichier, le métal clair se verrait mal : bronze foncé
-    let metal = (badge ? NSColor(red: 0.36, green: 0.27, blue: 0.20, alpha: 1) : NSColor(red: 0.86, green: 0.80, blue: 0.70, alpha: 1)).cgColor
-    c.setStrokeColor(metal); c.setFillColor(metal)
+    c.setFillColor(ink); c.setStrokeColor(ink)
+    c.setLineCap(.round); c.setLineJoin(.round)
 
-    // anse
-    c.setLineWidth(26); c.setLineCap(.round)
-    c.addArc(center: CGPoint(x: 512, y: 760), radius: 62, startAngle: 0.15 * .pi, endAngle: 0.85 * .pi, clockwise: false)
+    // anneau de suspension, chapeau
+    c.setLineWidth(18)
+    c.strokeEllipse(in: CGRect(x: 484, y: 768, width: 56, height: 56))
+    c.addPath(CGPath(roundedRect: CGRect(x: 464, y: 726, width: 96, height: 46), cornerWidth: 10, cornerHeight: 10, transform: nil))
+    c.fillPath()
+    let shoulder = CGMutablePath()
+    shoulder.move(to: CGPoint(x: 398, y: 690)); shoulder.addLine(to: CGPoint(x: 626, y: 690))
+    shoulder.addLine(to: CGPoint(x: 566, y: 734)); shoulder.addLine(to: CGPoint(x: 458, y: 734)); shoulder.closeSubpath()
+    c.addPath(shoulder); c.fillPath()
+
+    // vitre éclairée, dans son cadre
+    let glass = CGRect(x: 404, y: 344, width: 216, height: 340)
+    let glassPath = CGPath(roundedRect: glass, cornerWidth: 44, cornerHeight: 44, transform: nil)
+    c.addPath(glassPath); c.setFillColor(light); c.fillPath()
+    c.setFillColor(ink)
+    c.setLineWidth(30); c.addPath(glassPath); c.strokePath()
+
+    // garde de chaque côté
+    c.setLineWidth(22)
+    for side: CGFloat in [-1, 1] {
+        let g = CGMutablePath()
+        g.move(to: CGPoint(x: 512 + side * 128, y: 640))
+        g.addCurve(to: CGPoint(x: 512 + side * 176, y: 560), control1: CGPoint(x: 512 + side * 168, y: 630), control2: CGPoint(x: 512 + side * 176, y: 600))
+        g.addLine(to: CGPoint(x: 512 + side * 176, y: 450))
+        g.addCurve(to: CGPoint(x: 512 + side * 128, y: 380), control1: CGPoint(x: 512 + side * 176, y: 410), control2: CGPoint(x: 512 + side * 168, y: 388))
+        c.addPath(g)
+    }
     c.strokePath()
-    // chapeau
-    let cap = CGMutablePath()
-    cap.move(to: CGPoint(x: 400, y: 680)); cap.addLine(to: CGPoint(x: 624, y: 680))
-    cap.addLine(to: CGPoint(x: 572, y: 745)); cap.addLine(to: CGPoint(x: 452, y: 745)); cap.closeSubpath()
-    c.addPath(cap); c.fillPath()
-    // socle
-    c.addPath(CGPath(roundedRect: CGRect(x: 392, y: 238, width: 240, height: 46), cornerWidth: 14, cornerHeight: 14, transform: nil))
-    c.fillPath()
 
-    // vitre : une image de film, perforations de chaque côté
-    let glass = CGRect(x: 412, y: 296, width: 200, height: 372)
-    c.saveGState()
-    c.addPath(CGPath(roundedRect: glass, cornerWidth: 26, cornerHeight: 26, transform: nil)); c.clip()
-    let warm = CGGradient(colorsSpace: rgb, colors: [
-        NSColor(red: 1.0, green: 0.86, blue: 0.48, alpha: 1).cgColor,
-        NSColor(red: 0.98, green: 0.52, blue: 0.14, alpha: 1).cgColor] as CFArray, locations: [0, 1])!
-    c.drawLinearGradient(warm, start: CGPoint(x: 512, y: 668), end: CGPoint(x: 512, y: 296), options: [])
-    // flamme
-    let flame = CGMutablePath()
-    flame.move(to: CGPoint(x: 512, y: 590))
-    flame.addCurve(to: CGPoint(x: 512, y: 380), control1: CGPoint(x: 610, y: 500), control2: CGPoint(x: 580, y: 380))
-    flame.addCurve(to: CGPoint(x: 512, y: 590), control1: CGPoint(x: 444, y: 380), control2: CGPoint(x: 414, y: 500))
-    c.addPath(flame); c.setFillColor(NSColor(red: 1, green: 0.98, blue: 0.90, alpha: 1).cgColor); c.fillPath()
-    // bandes de perforations
-    c.setFillColor(NSColor(red: 0.10, green: 0.08, blue: 0.08, alpha: 1).cgColor)
-    c.fill(CGRect(x: 412, y: 296, width: 34, height: 372))
-    c.fill(CGRect(x: 578, y: 296, width: 34, height: 372))
-    c.setFillColor(NSColor(red: 1.0, green: 0.80, blue: 0.45, alpha: 1).cgColor)
-    var y: CGFloat = 312
-    while y < 650 {
-        c.addPath(CGPath(roundedRect: CGRect(x: 420, y: y, width: 18, height: 24), cornerWidth: 5, cornerHeight: 5, transform: nil))
-        c.addPath(CGPath(roundedRect: CGRect(x: 586, y: y, width: 18, height: 24), cornerWidth: 5, cornerHeight: 5, transform: nil))
-        y += 44
+    // diaphragme d'objectif au centre de la vitre
+    let center = CGPoint(x: 512, y: 514)
+    let R: CGFloat = 82
+    c.fillEllipse(in: CGRect(x: center.x - R, y: center.y - R, width: 2 * R, height: 2 * R))
+    let r: CGFloat = 30
+    let hex = (0..<6).map { i -> CGPoint in
+        let t = CGFloat(i) * .pi / 3 + .pi / 6
+        return CGPoint(x: center.x + r * cos(t), y: center.y + r * sin(t))
     }
+    c.setFillColor(light)
+    c.addLines(between: hex); c.closePath(); c.fillPath()
+    c.setStrokeColor(light); c.setLineWidth(7); c.setLineCap(.butt)
+    for i in 0..<6 {
+        // chaque lamelle prolonge un côté de l'ouverture jusqu'au bord
+        let p0 = hex[i], p1 = hex[(i + 1) % 6]
+        let d = CGPoint(x: p1.x - p0.x, y: p1.y - p0.y)
+        let n = hypot(d.x, d.y)
+        let ux = d.x / n, uy = d.y / n
+        let along = sqrt(R * R - pow((p0.x - center.x) * uy - (p0.y - center.y) * ux, 2))
+            - ((p0.x - center.x) * ux + (p0.y - center.y) * uy)
+        c.move(to: p0); c.addLine(to: CGPoint(x: p0.x + ux * (along - 6), y: p0.y + uy * (along - 6)))
+    }
+    c.strokePath()
+
+    // col, socle et pied
+    c.setFillColor(ink)
+    c.fill(CGRect(x: 456, y: 300, width: 112, height: 40))
+    c.addPath(CGPath(roundedRect: CGRect(x: 400, y: 262, width: 224, height: 42), cornerWidth: 12, cornerHeight: 12, transform: nil))
     c.fillPath()
-    c.restoreGState()
-    // montants de la cage
-    c.setStrokeColor(metal); c.setLineWidth(18)
-    c.addPath(CGPath(roundedRect: glass, cornerWidth: 26, cornerHeight: 26, transform: nil)); c.strokePath()
+    c.addPath(CGPath(roundedRect: CGRect(x: 368, y: 206, width: 288, height: 30), cornerWidth: 8, cornerHeight: 8, transform: nil))
+    c.fillPath()
 
     img.unlockFocus()
     return img
