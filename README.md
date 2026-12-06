@@ -1,8 +1,21 @@
 # cinem-mlv
 
-Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanhaydar/cinem) (and Magic Lantern): **Lantern**, a lightweight macOS player that also exports to Apple ProRes, and a command-line exporter, built on one Rust engine with no external dependency.
+<img src="player/icon/Lantern-1024.png" width="128" align="right" alt="Lantern icon">
 
-**Download Lantern** for Mac (Apple Silicon, macOS 12 or later) from the [releases page](https://github.com/dumanhaydar/cinem-mlv/releases). It is signed and notarized by Apple: open the disk image and drag Lantern to Applications.
+Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanhaydar/cinem) (and Magic Lantern): **Lantern**, a lightweight macOS player that also exports to Apple ProRes, and **`lantern`**, the same exporter on the command line. Both are built on one Rust engine with no external dependency.
+
+## Install
+
+For Mac with Apple Silicon, macOS 12 or later. Everything is signed and notarized by Apple.
+
+- **Disk image**: download `Lantern-<version>.dmg` from the [releases page](https://github.com/dumanhaydar/cinem-mlv/releases), open it and drag Lantern to Applications. To also get the command-line tool, choose Lantern > Installer l'outil en ligne de commande (the menus are in French): it links `/usr/local/bin/lantern` to the copy inside the app, so it follows the app's updates.
+- **Command-line tool only**: `lantern-cli-<version>-macos-arm64.zip` on the same page holds the `lantern` binary.
+- **Homebrew**:
+
+  ```
+  brew install --cask dumanhaydar/lantern/lantern     # the app, and the lantern command
+  brew install dumanhaydar/lantern/lantern-cli        # the command only
+  ```
 
 **Status: work in progress.**
 
@@ -13,21 +26,25 @@ Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanha
 | MLV reader and lossless (LJ92) decompression | done, checked on files from the camera |
 | Debayer and colour: Log by default, Rec.709 as an option | done |
 | Removal of the sensor's focus pixels (EOS M) | done |
-| `cinem-mlv` command-line exporter | works on Linux; macOS and Windows builds not tested yet |
+| `lantern` command-line exporter | done on macOS; builds on Linux, Windows not tested yet |
+| Spanned files (`.M00`, `.M01`…) | done: read with the `.MLV` they continue |
+| Sound (`WAVI`, `AUDF`, 16-bit PCM) | done, checked on a made-up clip only: played in sync, written to the export |
 | C interface of the engine (`include/cinem_mlv.h`) | done, checked from a C program |
 | Lantern, the macOS player (Swift) on the Rust engine | done, checked on files from the camera: real-time playback at 23.976 fps in 2520 x 1080 |
 
 ## Export
 
 ```
-cinem-mlv export clip.MLV                    # clip.mov next to it, Log, ProRes 4444
-cinem-mlv export clip.MLV --look rec709      # ready-to-watch image
-cinem-mlv export *.MLV -o exports/           # several files into a folder
-cinem-mlv info clip.MLV
-cinem-mlv --help
+lantern export clip.MLV                    # clip.mov next to it, Log, ProRes 4444
+lantern export clip.MLV --look rec709      # ready-to-watch image
+lantern export *.MLV -o exports/           # several files into a folder
+lantern info clip.MLV
+lantern --help
 ```
 
 The default image is flat, for grading: **ARRI LogC3 curve (EI 800), ARRI Wide Gamut 3 primaries**. Tell your grading software to interpret the clips that way (in DaVinci Resolve: input colour space "ARRI LogC3"). The QuickTime format cannot name these, so the files are tagged Rec.709, as most cameras do for log footage.
+
+A clip split by the camera into `clip.MLV`, `clip.M00`, `clip.M01`… is read as one: give the `.MLV`. If the clip has sound, the `.mov` gets a PCM sound track, cut to the exported frames.
 
 `--look rec709` gives a contrasted Rec.709 image, gamma 2.4, with a soft highlight roll-off.
 
@@ -39,12 +56,12 @@ Needs a Rust toolchain ([rustup.rs](https://rustup.rs)). No other dependency.
 
 ```
 cargo build --release
-./target/release/cinem-mlv --help
+./target/release/lantern --help
 ```
 
 ## Lantern, the macOS player
 
-A small viewer in the spirit of QuickTime Player: double-click an MLV, press space. The image fills the window and the controls float over it, fading out while playing. File > Export to ProRes 4444 (cmd-E) writes a .mov in Log or Rec.709, with a progress sheet that can be cancelled. Lantern registers itself for .mlv files.
+A small viewer in the spirit of QuickTime Player: double-click an MLV, press space. The image fills the window and the controls float over it, fading out while playing. File > Export to ProRes 4444 (cmd-E) writes a .mov in Log or Rec.709, with a progress sheet that can be cancelled. Lantern plays the clip's sound in sync and registers itself for .mlv files: they get their own icon, a preview when you press space in the Finder, and a thumbnail.
 
 To build it yourself you need Rust and the Xcode command line tools (`xcode-select --install`), not Xcode itself.
 
@@ -68,11 +85,11 @@ While playing, frames are decoded ahead on several threads at half size. When st
 ## Layout
 
 - `crates/core`: the engine (`cinem-mlv-core`), a Rust library with a C interface for the player.
-- `crates/cli`: the `cinem-mlv` command-line tool.
+- `crates/cli`: the `lantern` command-line tool.
 - `include/cinem_mlv.h`: the C interface of the engine.
 - `player`: Lantern, the macOS player (Swift, AppKit), its icon, and its build and release scripts.
 
-`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, in a disk image notarized by Apple.
+`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, notarized by Apple: the disk image, the command-line zip, and the Homebrew cask and formula pointing to them (in `player/dist/homebrew`, to copy into the [`homebrew-lantern`](https://github.com/dumanhaydar/homebrew-lantern) tap).
 
 ## Checking the encoder
 
