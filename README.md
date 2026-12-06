@@ -5,6 +5,12 @@
 
 Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanhaydar/cinem) (and Magic Lantern): **Lantern**, a lightweight macOS player that also exports to Apple ProRes, and **`lantern`**, the same exporter on the command line. Both are built on one Rust engine with no external dependency.
 
+![Lantern playing a clip in Rec.709, with the file information shown](docs/lantern-rec709.png)
+
+![The same frame in Log, for grading](docs/lantern-log.png)
+
+<sub>Synthetic test clip.</sub>
+
 ## Install
 
 For Mac with Apple Silicon, macOS 12 or later. Everything is signed and notarized by Apple.
