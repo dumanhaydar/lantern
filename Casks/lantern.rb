@@ -1,8 +1,8 @@
 cask "lantern" do
-  version "0.1.1"
-  sha256 "6be572c06b6410f02546b0c6910ec40c13eb8920fdd2ecd0dccead3336ad2199"
+  version "0.1.2"
+  sha256 "b49cbb86a4bd503ae3a2b8819b8b26ffaef4d41e365783e93d8429c60c7d7922"
 
-  url "https://github.com/dumanhaydar/lantern/releases/download/v0.1.1/Lantern-#{version}.dmg"
+  url "https://github.com/dumanhaydar/lantern/releases/download/v0.1.2/Lantern-#{version}.dmg"
   name "Lantern"
   desc "Player and ProRes exporter for MLV raw video (Magic Lantern, cinem)"
   homepage "https://github.com/dumanhaydar/lantern"

@@ -1,8 +1,8 @@
 cask "lantern-cli" do
-  version "0.1.1"
-  sha256 "e0866833dccf9357c8cd77a933f5efac6f7dc5ffdebc7ebddf078e09acdb428e"
+  version "0.1.2"
+  sha256 "f4bac87abbf4ed97e9115fe2c73ae1b87e01643983e0f76fc8d23e1b3b451f10"
 
-  url "https://github.com/dumanhaydar/lantern/releases/download/v0.1.1/lantern-cli-#{version}-macos-arm64.zip"
+  url "https://github.com/dumanhaydar/lantern/releases/download/v0.1.2/lantern-cli-#{version}-macos-arm64.zip"
   name "lantern"
   desc "Export MLV raw video (Magic Lantern, cinem) to Apple ProRes 4444"
   homepage "https://github.com/dumanhaydar/lantern"
