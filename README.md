@@ -1,4 +1,4 @@
-# cinem-mlv
+# Lantern
 
 <img src="player/icon/Lantern-1024.png" width="128" align="right" alt="Lantern icon">
 
@@ -8,11 +8,12 @@ Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanha
 
 For Mac with Apple Silicon, macOS 12 or later. Everything is signed and notarized by Apple.
 
-- **Disk image**: download `Lantern-<version>.dmg` from the [releases page](https://github.com/dumanhaydar/cinem-mlv/releases), open it and drag Lantern to Applications. To also get the command-line tool, choose Lantern > Installer l'outil en ligne de commande (the menus are in French): it links `/usr/local/bin/lantern` to the copy inside the app, so it follows the app's updates.
+- **Disk image**: download `Lantern-<version>.dmg` from the [releases page](https://github.com/dumanhaydar/lantern/releases), open it and drag Lantern to Applications. To also get the command-line tool, choose Lantern > Installer l'outil en ligne de commande (the menus are in French): it links `/usr/local/bin/lantern` to the copy inside the app, so it follows the app's updates.
 - **Command-line tool only**: `lantern-cli-<version>-macos-arm64.zip` on the same page holds the `lantern` binary.
 - **Homebrew**:
 
   ```
+  brew tap dumanhaydar/lantern https://github.com/dumanhaydar/lantern
   brew install --cask dumanhaydar/lantern/lantern     # the app, and the lantern command
   brew install dumanhaydar/lantern/lantern-cli        # the command only
   ```
@@ -89,7 +90,7 @@ While playing, frames are decoded ahead on several threads at half size. When st
 - `include/cinem_mlv.h`: the C interface of the engine.
 - `player`: Lantern, the macOS player (Swift, AppKit), its icon, and its build and release scripts.
 
-`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, notarized by Apple: the disk image, the command-line zip, and the Homebrew cask and formula pointing to them (in `player/dist/homebrew`, to copy into the [`homebrew-lantern`](https://github.com/dumanhaydar/homebrew-lantern) tap).
+`player/release.sh` builds the public version: Apple Silicon only, signed with a Developer ID certificate, notarized by Apple: the disk image, the command-line zip, and the Homebrew cask and formula pointing to them (`Casks/` and `Formula/` at the root of this repository, which is its own Homebrew tap).
 
 ## Checking the encoder
 
