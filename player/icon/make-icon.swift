@@ -2,8 +2,8 @@
 // LanternBadge.icns : la lanterne seule, sans fond, que macOS pose sur
 // l'icône des fichiers .mlv (UTTypeIcons dans Info.plist).
 //   swift player/icon/make-icon.swift
-// Style Material, à plat : une lanterne blanche aux jours percés, un diaphragme
-// dans sa vitre, sur fond orange. Le badge et le logo : la même, orange, sans fond.
+// Une lanterne aux jours percés, un diaphragme dans sa vitre, peinte d'un dégradé
+// ambre, orange, rose et violet, sur fond blanc. Le badge et le logo : la même, sans fond.
 import AppKit
 
 func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
@@ -25,7 +25,7 @@ func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
         let shape = CGPath(roundedRect: box, cornerWidth: 185, cornerHeight: 185, transform: nil)
         c.saveGState()
         c.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: NSColor.black.withAlphaComponent(0.30).cgColor)
-        c.addPath(shape); c.setFillColor(orange); c.fillPath()
+        c.addPath(shape); c.setFillColor(NSColor.white.cgColor); c.fillPath()
         c.restoreGState()
         // la lanterne remplit la tuile, à une petite marge près
         let f: CGFloat = 1.3
@@ -34,8 +34,8 @@ func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
 
     // la lanterne, d'une seule couleur, ses jours percés jusqu'au fond
     c.beginTransparencyLayer(auxiliaryInfo: nil)
-    c.setFillColor(badge ? orange : NSColor.white.cgColor)
-    c.setStrokeColor(badge ? orange : NSColor.white.cgColor)
+    c.setFillColor(orange)
+    c.setStrokeColor(orange)
     func rr(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) {
         c.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerWidth: r, cornerHeight: r, transform: nil))
         c.fillPath()
@@ -78,6 +78,24 @@ func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
     }
     c.strokePath()
     c.restoreGState()
+    // peinture : taches de couleur fondues les unes dans les autres, comme les icônes de Google,
+    // posées seulement sur la lanterne
+    c.setBlendMode(.sourceAtop)
+    let rgb = CGColorSpaceCreateDeviceRGB()
+    func blob(_ col: (CGFloat, CGFloat, CGFloat), _ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
+        let g = CGGradient(colorsSpace: rgb, colors: [
+            NSColor(red: col.0, green: col.1, blue: col.2, alpha: 1).cgColor,
+            NSColor(red: col.0, green: col.1, blue: col.2, alpha: 0).cgColor] as CFArray, locations: [0, 1])!
+        c.drawRadialGradient(g, startCenter: CGPoint(x: x, y: y), startRadius: 0,
+                             endCenter: CGPoint(x: x, y: y), endRadius: radius, options: [])
+    }
+    let orangeTone = (CGFloat(1.0), CGFloat(0.47), CGFloat(0.16))
+    c.setFillColor(NSColor(red: orangeTone.0, green: orangeTone.1, blue: orangeTone.2, alpha: 1).cgColor)
+    c.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
+    blob((1.0, 0.80, 0.20), 520, 820, 330)    // jaune ambré en haut, comme la flamme
+    blob((1.0, 0.30, 0.50), 340, 470, 280)    // rose à gauche
+    blob((0.46, 0.30, 1.0), 520, 220, 330)    // violet en bas
+    blob(orangeTone, 690, 520, 220)           // orange à droite
     c.setBlendMode(.normal)
     c.endTransparencyLayer()
 
