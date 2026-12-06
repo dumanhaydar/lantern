@@ -1,6 +1,7 @@
+<p align="center"><img src="player/icon/Lantern-logo.png" width="160" alt="Lantern"></p>
+
 # Lantern
 
-<img src="player/icon/Lantern-1024.png" width="128" align="right" alt="Lantern icon">
 
 Tools for the MLV raw video files recorded by [cinem](https://github.com/dumanhaydar/cinem) (and Magic Lantern): **Lantern**, a lightweight macOS player that also exports to Apple ProRes, and **`lantern`**, the same exporter on the command line. Both are built on one Rust engine with no external dependency.
 
