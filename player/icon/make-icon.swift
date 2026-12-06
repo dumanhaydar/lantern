@@ -28,7 +28,7 @@ func draw(_ s: CGFloat, badge: Bool = false) -> NSImage {
         c.addPath(shape); c.setFillColor(NSColor.white.cgColor); c.fillPath()
         c.restoreGState()
         // la lanterne remplit la tuile, à une petite marge près
-        let f: CGFloat = 1.3
+        let f: CGFloat = 1.12
         c.translateBy(x: 512, y: 512); c.scaleBy(x: f, y: f); c.translateBy(x: -512, y: -535)
     }
 
