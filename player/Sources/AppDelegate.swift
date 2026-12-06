@@ -76,6 +76,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Met l'outil d'export du paquet dans /usr/local/bin, par un lien : il suit
+    /// ainsi les mises à jour de Lantern. macOS demande le mot de passe d'administration.
+    @objc func installTool(_ sender: Any?) {
+        let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/lantern").path
+        let link = "/usr/local/bin/lantern"
+        let ask = NSAlert()
+        ask.messageText = "Installer l'outil lantern ?"
+        ask.informativeText = "Un lien vers l'outil d'export de Lantern sera créé dans /usr/local/bin. "
+            + "Il s'utilisera dans le Terminal, par exemple :\n\nlantern export *.MLV -o exports/\n\n"
+            + "macOS va demander le mot de passe d'un administrateur."
+        ask.addButton(withTitle: "Installer")
+        ask.addButton(withTitle: "Annuler")
+        guard ask.runModal() == .alertFirstButtonReturn else { return }
+
+        func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let shell = "mkdir -p /usr/local/bin && ln -sf \(quoted(tool)) \(link)"
+        let source = "do shell script \"\(shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        let done = NSAlert()
+        if let error = error {
+            // -128 : annulé par l'utilisateur
+            if (error[NSAppleScript.errorNumber] as? Int) == -128 { return }
+            done.alertStyle = .warning
+            done.messageText = "L'outil n'a pas été installé"
+            done.informativeText = error[NSAppleScript.errorMessage] as? String ?? "\(error)"
+        } else {
+            done.messageText = "lantern est installé"
+            done.informativeText = "Ouvrez un nouveau Terminal et tapez : lantern --help"
+        }
+        done.runModal()
+    }
+
     @objc func togglePlay(_ sender: Any?) { playerView.togglePlay() }
     @objc func toggleLook(_ sender: Any?) { playerView.toggleLook() }
     @objc func toggleInfo(_ sender: Any?) { playerView.toggleInfo() }
@@ -85,6 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Installer l'outil en ligne de commande…", action: #selector(installTool(_:)), keyEquivalent: "")
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Masquer Lantern", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quitter Lantern", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
