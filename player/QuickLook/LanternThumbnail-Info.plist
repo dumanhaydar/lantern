@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>LanternThumbnail</string>
+    <key>CFBundleDisplayName</key><string>Lantern</string>
+    <key>CFBundleIdentifier</key><string>io.duman.lantern.thumbnail</string>
+    <key>CFBundleExecutable</key><string>LanternThumbnail</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleShortVersionString</key><string>VERSION</string>
+    <key>CFBundleVersion</key><string>BUILD</string>
+    <key>LSMinimumSystemVersion</key><string>12.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.thumbnail</string>
+        <key>NSExtensionPrincipalClass</key><string>ThumbnailProvider</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>QLSupportedContentTypes</key>
+            <array><string>org.magiclantern.mlv</string></array>
+            <key>QLThumbnailMinimumDimension</key><integer>0</integer>
+        </dict>
+    </dict>
+</dict>
+</plist>

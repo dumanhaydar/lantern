@@ -33,10 +33,22 @@ swiftc -O -swift-version 5 \
     -framework Cocoa -framework QuartzCore -liconv \
     -o "$APP/Contents/MacOS/Lantern"
 
+# aperçu Quick Look (Space dans le Finder) et vignettes des fichiers .mlv
+source "$ROOT/player/QuickLook/build-quicklook.sh"
+# macOS refuse les extensions signées seulement en local : on prend le
+# certificat Developer ID s'il est dans le trousseau
+SIGN_ID="${LANTERN_SIGN_ID:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
+build_quicklook "$APP" "$ROOT/target/release" "$ARCH" "${SIGN_ID:--}"
+
 # l'outil d'export, lancé par le lecteur dans un processus à part
 cp "$ROOT/target/release/cinem-mlv" "$APP/Contents/MacOS/cinem-mlv"
 
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+if [ -n "$SIGN_ID" ]; then
+    codesign --force --options runtime --sign "$SIGN_ID" "$APP/Contents/MacOS/cinem-mlv"
+    codesign --force --options runtime --sign "$SIGN_ID" "$APP"
+else
+    codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+fi
 
 # l'app vient d'être recréée : on la réannonce à macOS pour qu'il garde
 # l'association avec les fichiers .mlv

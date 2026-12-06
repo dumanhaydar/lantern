@@ -59,8 +59,13 @@ cp "$ROOT/player/icon/LanternBadge.icns" "$APP/Contents/Resources/LanternBadge.i
 cp "$ROOT/target/$T/release/cinem-mlv" "$APP/Contents/MacOS/cinem-mlv"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
+echo "== extensions Quick Look (aperçu et vignettes), signées dans leur bac à sable"
+source "$ROOT/player/QuickLook/build-quicklook.sh"
+build_quicklook "$APP" "$ROOT/target/$T/release" arm64 "$SIGN_ID"
+
 echo "== signature ($SIGN_ID)"
-# l'outil embarqué d'abord, puis l'app qui le contient ; runtime renforcé exigé par la notarisation
+# l'outil embarqué d'abord, puis l'app qui le contient (les extensions sont déjà
+# signées) ; runtime renforcé exigé par la notarisation
 codesign --force --timestamp --options runtime --sign "$SIGN_ID" "$APP/Contents/MacOS/cinem-mlv"
 codesign --force --timestamp --options runtime --sign "$SIGN_ID" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
